@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TKC Dance & Fitness Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep:#241220;
+    --bg-panel:#341b30;
+    --bg-panel-2:#3f2139;
+    --coral:#ff6f91;
+    --coral-soft:#ffb0c2;
+    --gold:#f2b84b;
+    --cream:#f7f0ea;
+    --muted:#c6aec2;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html{ scroll-behavior:smooth; }
+
+  body{
+    margin:0;
+    background:
+      radial-gradient(60% 50% at 15% 0%, rgba(255,111,145,0.18), transparent 60%),
+      radial-gradient(50% 40% at 90% 10%, rgba(242,184,75,0.14), transparent 60%),
+      var(--bg-deep);
+    color:var(--cream);
+    font-family:'Noto Sans JP', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  h1,h2,.display{ font-family:'Zen Maru Gothic', sans-serif; }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; }
+  }
+
+  .wrap{ max-width:640px; margin:0 auto; padding:0 20px 80px; }
+
+  /* ---------- Hero ---------- */
+  .hero{
+    position:relative;
+    padding:64px 20px 56px;
+    text-align:center;
+    overflow:hidden;
+  }
+  .hero::before, .hero::after{
+    content:"";
+    position:absolute;
+    border-radius:50%;
+    filter:blur(2px);
+    opacity:0.55;
+  }
+  .hero::before{
+    width:180px; height:180px;
+    background:radial-gradient(circle at 35% 35%, var(--coral), transparent 70%);
+    top:-40px; left:-50px;
+    animation:float1 9s ease-in-out infinite;
+  }
+  .hero::after{
+    width:120px; height:120px;
+    background:radial-gradient(circle at 35% 35%, var(--gold), transparent 70%);
+    bottom:-20px; right:-30px;
+    animation:float2 11s ease-in-out infinite;
+  }
+  @keyframes float1{ 0%,100%{ transform:translateY(0px);} 50%{ transform:translateY(14px);} }
+  @keyframes float2{ 0%,100%{ transform:translateY(0px);} 50%{ transform:translateY(-12px);} }
+
+  .eyebrow{
+    position:relative;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    letter-spacing:0.18em;
+    color:var(--gold);
+    font-weight:700;
+    margin-bottom:18px;
+  }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--coral); }
+
+  .brand{
+    position:relative;
+    font-size:clamp(30px, 8vw, 44px);
+    font-weight:900;
+    line-height:1.25;
+    margin:0 0 14px;
+    background:linear-gradient(100deg, var(--cream) 20%, var(--coral-soft) 60%, var(--gold) 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+
+  .tagline{
+    position:relative;
+    color:var(--muted);
+    font-size:15px;
+    max-width:26em;
+    margin:0 auto;
+    line-height:1.9;
+  }
+
+  /* dance-step divider — signature motif */
+  .steps{
+    display:flex;
+    justify-content:center;
+    gap:22px;
+    margin:34px 0 0;
+    opacity:0.85;
+  }
+  .steps svg{ width:20px; height:26px; }
+  .steps span:nth-child(2){ transform:translateY(10px); }
+  .steps span:nth-child(4){ transform:translateY(10px); }
+
+  /* ---------- Section shell ---------- */
+  section{ margin-top:56px; }
+
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    margin-bottom:20px;
+  }
+  .section-head .num{
+    font-family:'Zen Maru Gothic', sans-serif;
+    font-size:13px;
+    font-weight:700;
+    color:var(--bg-deep);
+    background:var(--coral);
+    padding:3px 9px;
+    border-radius:999px;
+  }
+  .section-head h2{
+    font-size:19px;
+    font-weight:700;
+    margin:0;
+    letter-spacing:0.02em;
+  }
+
+  /* ---------- Lesson card ---------- */
+  .card{
+    position:relative;
+    background:linear-gradient(155deg, var(--bg-panel), var(--bg-panel-2));
+    border:1px solid rgba(255,255,255,0.06);
+    border-radius:18px;
+    padding:26px 24px 24px;
+    box-shadow:0 20px 40px -24px rgba(0,0,0,0.6);
+  }
+
+  .lesson-name{
+    font-family:'Zen Maru Gothic', sans-serif;
+    font-size:21px;
+    font-weight:700;
+    color:var(--cream);
+    margin:0 0 16px;
+  }
+
+  .lesson-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:10px 0;
+    border-top:1px dashed rgba(255,255,255,0.12);
+    font-size:14.5px;
+  }
+  .lesson-row:first-of-type{ border-top:none; }
+  .lesson-row .label{ color:var(--muted); }
+  .lesson-row .value{ font-weight:700; color:var(--cream); text-align:right; }
+
+  /* stamp badge — signature element */
+  .stamp{
+    position:absolute;
+    top:-14px;
+    right:18px;
+    width:78px; height:78px;
+    border-radius:50%;
+    border:2.5px solid var(--gold);
+    background:rgba(36,18,32,0.85);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    transform:rotate(-9deg);
+    box-shadow:0 8px 18px -6px rgba(0,0,0,0.55);
+  }
+  .stamp .t1{ font-size:10px; color:var(--gold); letter-spacing:0.08em; }
+  .stamp .t2{ font-family:'Zen Maru Gothic', sans-serif; font-size:20px; font-weight:900; color:var(--cream); line-height:1.05; }
+  .stamp .t3{ font-size:9px; color:var(--muted); }
+
+  /* ---------- Access ---------- */
+  .info-line{
+    display:flex;
+    gap:10px;
+    font-size:14.5px;
+    color:var(--cream);
+    padding:9px 0;
+    border-bottom:1px solid rgba(255,255,255,0.07);
+  }
+  .info-line:last-of-type{ border-bottom:none; }
+  .info-line .k{ color:var(--gold); font-weight:700; flex-shrink:0; width:5.4em; }
+
+  .map-frame{
+    margin-top:18px;
+    border-radius:16px;
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,0.08);
+    filter:saturate(0.85) contrast(1.02);
+  }
+  .map-frame iframe{ display:block; width:100%; height:260px; border:0; }
+
+  /* ---------- Contact ---------- */
+  .contact-card{
+    text-align:center;
+    padding:32px 24px;
+  }
+  .phone-number{
+    font-family:'Zen Maru Gothic', sans-serif;
+    font-size:26px;
+    font-weight:900;
+    letter-spacing:0.03em;
+    color:var(--cream);
+    margin:6px 0 22px;
+  }
+  .cta{
+    position:relative;
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    background:linear-gradient(120deg, var(--coral), #ff8fa8);
+    color:#2a1420;
+    font-weight:700;
+    font-size:15.5px;
+    padding:14px 30px;
+    border-radius:999px;
+    text-decoration:none;
+    box-shadow:0 14px 26px -12px rgba(255,111,145,0.55);
+    transition:transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .cta:hover{ transform:translateY(-2px); box-shadow:0 18px 30px -12px rgba(255,111,145,0.65); }
+  .cta:focus-visible{ outline:3px solid var(--gold); outline-offset:3px; }
+  .cta .pulse{
+    width:9px; height:9px; border-radius:50%;
+    background:#2a1420;
+    animation:pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse{ 0%,100%{ opacity:1; transform:scale(1);} 50%{ opacity:0.35; transform:scale(0.7);} }
+
+  .cta-row{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:14px;
+    margin-top:6px;
+  }
+
+  .cta-line{
+    background:linear-gradient(120deg, #06c755, #37d972);
+    color:#0b3320;
+    box-shadow:0 14px 26px -12px rgba(6,199,85,0.5);
+  }
+  .cta-line:hover{ box-shadow:0 18px 30px -12px rgba(6,199,85,0.6); }
+  .cta-line:focus-visible{ outline:3px solid var(--gold); }
+  .cta-line svg{ width:18px; height:18px; flex-shrink:0; }
+
+  .contact-sub{
+    margin:20px 0 8px;
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:0.04em;
+  }
+
+  footer{
+    text-align:center;
+    margin-top:64px;
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:0.06em;
+  }
+
+  a{ -webkit-tap-highlight-color:transparent; }
+</style>
+</head>
+<body>
+
+  <div class="hero">
+    <p class="eyebrow"><span class="dot"></span>愛知県額田郡幸田町</p>
+    <h1 class="brand">TKC Dance<br>&amp; Fitness Studio</h1>
+    <p class="tagline">土曜の夜、ちょっとだけ非日常。<br>近所の顔なじみと汗を流す、アットホームなダンス教室です。</p>
+    <div class="steps" aria-hidden="true">
+      <span><svg viewBox="0 0 20 26"><path d="M10 2c4 0 6 3 6 7 0 5-3 8-3 13H7c0-5-3-8-3-13 0-4 2-7 6-7z" fill="#ff6f91" opacity="0.9"/></svg></span>
+      <span><svg viewBox="0 0 20 26"><path d="M10 2c4 0 6 3 6 7 0 5-3 8-3 13H7c0-5-3-8-3-13 0-4 2-7 6-7z" fill="#f2b84b" opacity="0.85"/></svg></span>
+      <span><svg viewBox="0 0 20 26"><path d="M10 2c4 0 6 3 6 7 0 5-3 8-3 13H7c0-5-3-8-3-13 0-4 2-7 6-7z" fill="#ff6f91" opacity="0.9"/></svg></span>
+      <span><svg viewBox="0 0 20 26"><path d="M10 2c4 0 6 3 6 7 0 5-3 8-3 13H7c0-5-3-8-3-13 0-4 2-7 6-7z" fill="#f2b84b" opacity="0.85"/></svg></span>
+    </div>
+  </div>
+
+  <div class="wrap">
+
+    <section id="lesson">
+      <div class="section-head"><span class="num">01</span><h2>レッスン情報</h2></div>
+      <div class="card">
+        <div class="stamp">
+          <div>
+            <div class="t1">月</div>
+            <div class="t2">3</div>
+            <div class="t3">回開催</div>
+          </div>
+        </div>
+        <p class="lesson-name">アットホーム・クラス</p>
+        <div class="lesson-row"><span class="label">料金</span><span class="value">月額 3,300円</span></div>
+        <div class="lesson-row"><span class="label">日時</span><span class="value">土曜日（月3回）<br>20:30〜21:30</span></div>
+      </div>
+    </section>
+
+    <section id="access">
+      <div class="section-head"><span class="num">02</span><h2>アクセス</h2></div>
+      <div class="card">
+        <div class="info-line"><span class="k">住所</span><span>〒444-0111<br>愛知県額田郡幸田町大字相見蒲原１番地</span></div>
+        <div class="info-line"><span class="k">駐車場</span><span>敷地内に駐車場あり</span></div>
+      </div>
+      <div class="map-frame">
+        <iframe src="https://www.google.com/maps?q=TKC+Dance+%26+Fitness+Studio,Gamahara-1,Aimi,Kota,Nukata+District,Aichi+444-0111&output=embed" loading="lazy" title="スタジオ地図"></iframe>
+      </div>
+      <a href="https://www.google.com/maps/search/?api=1&query=TKC+Dance+%26+Fitness+Studio&query_place_id=ChIJBwAJyt69BGAR8wVoyKiDwwU" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; margin-top:12px; font-size:13.5px; color:var(--gold); text-decoration:none; font-weight:700;">Googleマップで開く →</a>
+    </section>
+
+    <section id="contact">
+      <div class="section-head"><span class="num">03</span><h2>お問い合わせ</h2></div>
+      <div class="card contact-card">
+        <p style="margin:0; color:var(--muted); font-size:13px; letter-spacing:0.06em;">お電話でのお問い合わせ</p>
+        <p class="phone-number">0564-64-1989</p>
+        <div class="cta-row">
+          <a href="tel:0564-64-1989" class="cta"><span class="pulse"></span>電話をかける</a>
+          <a href="https://lin.ee/VjjMlc1" target="_blank" rel="noopener" class="cta cta-line"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 5.69 2 10.24c0 4.08 3.6 7.5 8.46 8.14.33.07.78.22.9.5.1.26.07.65.03.9l-.15.9c-.04.26-.2 1.02.9.56 1.1-.47 5.94-3.5 8.1-6 1.5-1.66 2.2-3.34 2.2-5.2C22.44 5.69 17.96 2 12.42 2H12z"/></svg>LINEで予約</a>
+        </div>
+      </div>
+    </section>
+
+    <footer>TKC Dance &amp; Fitness Studio</footer>
+
+  </div>
+
+</body>
+</html>
