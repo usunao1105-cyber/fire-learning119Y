@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>救急隊活動記録票（DX版）</title>
     
-    <!-- PWA（アプリ化）用の設定（一番シンプルで確実な形） -->
+    <!-- PWA（アプリ化）用の設定 -->
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#1e40af">
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192x192.png">
@@ -27,6 +27,9 @@
 
     <!-- QRious (QRコード生成用) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+    <!-- LZ-String (QRコード用データ圧縮ライブラリ) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
 </head>
 <body class="bg-gray-100 font-sans text-gray-800">
     <div id="root"></div>
@@ -34,7 +37,7 @@
     <script type="text/babel">
         const { useState, useEffect, useRef } = React;
 
-        // --- アイコンコンポーネント (Lucideアイコンの代替) ---
+        // --- アイコンコンポーネント (インラインSVG) ---
         const Icon = ({ path, size = 24, className = "" }) => (
             <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
                 {path}
@@ -60,15 +63,41 @@
         const QrCode = (p) => <Icon {...p} path={<><rect x="3" y="3" width="5" height="5" rx="1" ry="1"/><rect x="16" y="3" width="5" height="5" rx="1" ry="1"/><rect x="3" y="16" width="5" height="5" rx="1" ry="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></>} />;
         const Mail = (p) => <Icon {...p} path={<><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></>} />;
 
-        // --- 初期データ構造 ---
+        // --- クリップボードコピー用ユーティリティ (iframe制限にも対応) ---
+        function copyTextToClipboard(text) {
+            return new Promise((resolve, reject) => {
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                textArea.style.position = "fixed";
+                textArea.style.top = "0";
+                textArea.style.left = "0";
+                textArea.style.opacity = "0";
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    const successful = document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    if (successful) {
+                        resolve();
+                    } else {
+                        reject(new Error('Copy command was unsuccessful'));
+                    }
+                } catch (err) {
+                    document.body.removeChild(textArea);
+                    reject(err);
+                }
+            });
+        }
+
+        // --- 初期データ構造 (個人情報項目を除外) ---
         const INITIAL_DATA = {
             incidentNumber: '', directive: '', teamName: '', recorderName: '',
             occurrenceDate: '', occurrenceTime: '', awarenessDate: '', awarenessTime: '',
             dispatchLocation: '', arrivalAtSceneTime: '', contactTime: '', accommodationTime: '',
             departureFromSceneTime: '', arrivalAtHospitalTime: '',
             
-            patientName: '', gender: '', age: '', address: '', phone: '',
-            birthEra: 'R', birthYear: '', birthMonth: '', birthDay: '',
+            gender: '', age: '',
             occurrenceLocation: '', accidentCause: '', occurrenceType: '', chiefComplaint: '',
             
             verbalInstruction: '無', verbalInstructionTime: '', witnessedArrest: '無', witnessedBy: '', witnessedTime: '', arrestCause: '',
@@ -90,24 +119,157 @@
             val7TeamComment: '', val7InspectorComment: '', val7Score: ''
         };
 
+        // 事案番号と救急隊名から匿名化された傷病者表記を自動生成するヘルパー
+        function getPatientDisplayName(data) {
+            const inc = data.incidentNumber ? `事案番号:${data.incidentNumber}` : '';
+            const team = data.teamName
+                ? (data.teamName.endsWith('救急隊') ? data.teamName : `${data.teamName}救急隊`)
+                : '';
+            if (inc && team) return `${inc} / ${team}の傷病者`;
+            if (inc) return `${inc}の傷病者`;
+            if (team) return `${team}の傷病者`;
+            return '傷病者（事案番号・救急隊名 未入力）';
+        }
+
+        // 旧データや外部コードから個人情報フィールドを確実に除外するサニタイズ関数
+        function sanitizeRecordData(rawData) {
+            const cleaned = { ...INITIAL_DATA };
+            Object.keys(INITIAL_DATA).forEach((key) => {
+                if (rawData && rawData[key] !== undefined) {
+                    cleaned[key] = rawData[key];
+                }
+            });
+            return cleaned;
+        }
+
+        // --- QRコード軽量化のための短縮キーマッピング ---
+        const KEY_MAP = {
+            incidentNumber: 'a', directive: 'b', teamName: 'c', recorderName: 'd',
+            occurrenceDate: 'e', occurrenceTime: 'f', awarenessDate: 'g', awarenessTime: 'h',
+            dispatchLocation: 'i', arrivalAtSceneTime: 'j', contactTime: 'k', accommodationTime: 'l',
+            departureFromSceneTime: 'm', arrivalAtHospitalTime: 'n', gender: 'o', age: 'p',
+            occurrenceLocation: 'q', accidentCause: 'r', occurrenceType: 's', chiefComplaint: 't',
+            verbalInstruction: 'u', verbalInstructionTime: 'v', witnessedArrest: 'w', witnessedBy: 'x',
+            witnessedTime: 'y', arrestCause: 'z', bystanderCpr: 'A', bystanderCprBy: 'B',
+            bystanderCprTime: 'C', initialEcg: 'D', initialEcgTime: 'E', initialEcgLocation: 'F',
+            initialEcgEval: 'G', passenger: 'H', familyContact: 'I', patientCardNumber: 'J',
+            hospitalName: 'K', doctorName: 'L', diagnosisName: 'M', severity: 'N',
+            val1TeamComment: '1t', val1InspectorComment: '1i', val1Score: '1s',
+            val3TeamComment: '3t', val3InspectorComment: '3i', val3Score: '3s',
+            val4TeamComment: '4t', val4InspectorComment: '4i', val4Score: '4s',
+            val5TeamComment: '5t', val5InspectorComment: '5i', val5Score: '5s',
+            val6TeamComment: '6t', val6InspectorComment: '6i', val6Score: '6s',
+            val7TeamComment: '7t', val7InspectorComment: '7i', val7Score: '7s'
+        };
+        const REV_KEY_MAP = Object.fromEntries(Object.entries(KEY_MAP).map(([k, v]) => [v, k]));
+
+        const OBS_KEY_MAP = {
+            time: 'a', location: 'b', consciousness: 'c', respiration: 'd', pulse: 'e',
+            bp: 'f', ecg: 'g', spo2: 'h', doctor: 'i', treatment: 'j', notes: 'k',
+            instructionTime: 'l', instructionText: 'm'
+        };
+        const REV_OBS_KEY_MAP = Object.fromEntries(Object.entries(OBS_KEY_MAP).map(([k, v]) => [v, k]));
+
+        // データを超圧縮してQRコード用文字列に変換（excludeValidation=true で検証コメントを除外）
+        function encodeRecordData(data, excludeValidation = false) {
+            try {
+                const compact = {};
+                Object.keys(KEY_MAP).forEach((key) => {
+                    if (excludeValidation && key.startsWith('val')) return;
+                    if (data[key] !== '' && data[key] !== INITIAL_DATA[key]) {
+                        compact[KEY_MAP[key]] = data[key];
+                    }
+                });
+                const validObs = data.observations.map((obs) => {
+                    const cObs = {};
+                    Object.keys(OBS_KEY_MAP).forEach((k) => {
+                        if (obs[k] !== '') cObs[OBS_KEY_MAP[k]] = obs[k];
+                    });
+                    return cObs;
+                }).filter((obs) => Object.keys(obs).length > 0);
+                if (validObs.length > 0) compact.O = validObs;
+
+                const jsonString = JSON.stringify(compact);
+                if (window.LZString) {
+                    return `EMS2:${window.LZString.compressToEncodedURIComponent(jsonString)}`;
+                }
+                return `EMS:${btoa(encodeURIComponent(jsonString))}`;
+            } catch (e) {
+                console.error('Export error', e);
+                return '';
+            }
+        }
+
+        // QRコード文字列（新圧縮形式 EMS2: / 旧形式 EMS: の両対応）を復元
+        function decodeRecordData(rawStr) {
+            const targetText = (rawStr || '').trim();
+            let parsedData = null;
+
+            if (targetText.startsWith('EMS2:')) {
+                if (!window.LZString) throw new Error('圧縮ライブラリが読み込まれていません');
+                const compressed = targetText.slice(5).replace(/ /g, '+');
+                const jsonString = window.LZString.decompressFromEncodedURIComponent(compressed);
+                if (!jsonString) throw new Error('データの解凍に失敗しました');
+                const compact = JSON.parse(jsonString);
+                parsedData = {};
+                Object.keys(compact).forEach((shortKey) => {
+                    if (shortKey === 'O' && Array.isArray(compact.O)) {
+                        parsedData.observations = compact.O.map((cObs) => {
+                            const fullObs = {};
+                            Object.keys(cObs).forEach((ok) => {
+                                if (REV_OBS_KEY_MAP[ok]) fullObs[REV_OBS_KEY_MAP[ok]] = cObs[ok];
+                            });
+                            return fullObs;
+                        });
+                    } else if (REV_KEY_MAP[shortKey]) {
+                        parsedData[REV_KEY_MAP[shortKey]] = compact[shortKey];
+                    }
+                });
+            } else if (targetText.startsWith('EMS:')) {
+                const encoded = targetText.slice(4).replace(/ /g, '+');
+                const jsonString = decodeURIComponent(atob(encoded));
+                parsedData = JSON.parse(jsonString);
+            } else {
+                throw new Error('フォーマットエラー: EMS2: または EMS: から始まる必要があります');
+            }
+
+            const restoredData = sanitizeRecordData(parsedData);
+            if (parsedData.observations && parsedData.observations.length > 0) {
+                restoredData.observations = parsedData.observations.map((obs, idx) => ({
+                    ...INITIAL_DATA.observations[0],
+                    ...obs,
+                    id: Date.now() + idx
+                }));
+            }
+            return restoredData;
+        }
+
+        // URLのハッシュ(#d=...)またはクエリ(?d=...)からデータ文字列を取得
+        function getDataParamFromUrl() {
+            try {
+                if (window.location.hash && window.location.hash.includes('d=')) {
+                    const hashStr = window.location.hash.slice(1);
+                    const idx = hashStr.indexOf('d=');
+                    if (idx !== -1) {
+                        const rawVal = hashStr.slice(idx + 2).split('&')[0];
+                        return decodeURIComponent(rawVal);
+                    }
+                }
+                const searchParams = new URLSearchParams(window.location.search);
+                return searchParams.get('d');
+            } catch (e) {
+                return null;
+            }
+        }
+
         // --- メインアプリケーション ---
         function App() {
             // 初期データの読み込み（URLのQRパラメータを優先、なければローカルストレージ）
             const [data, setData] = useState(() => {
                 try {
-                    const params = new URLSearchParams(window.location.search);
-                    const d = params.get('d');
+                    const d = getDataParamFromUrl();
                     if (d) {
-                        const encoded = d.replace('EMS:', '');
-                        const jsonString = decodeURIComponent(atob(encoded));
-                        const parsedData = JSON.parse(jsonString);
-                        const restoredData = { ...INITIAL_DATA, ...parsedData };
-                        if (parsedData.observations) {
-                            restoredData.observations = parsedData.observations.map((obs, idx) => ({
-                                ...INITIAL_DATA.observations[0], ...obs, id: Date.now() + idx 
-                            }));
-                        }
-                        return restoredData; // URLから読み込み成功
+                        return decodeRecordData(d);
                     }
                 } catch (e) {
                     console.error("URLからのデータ復元に失敗しました", e);
@@ -115,7 +277,7 @@
 
                 try {
                     const savedData = localStorage.getItem('ems-record-data');
-                    if (savedData) return { ...INITIAL_DATA, ...JSON.parse(savedData) };
+                    if (savedData) return sanitizeRecordData(JSON.parse(savedData));
                 } catch (e) {
                     console.error("ローカルストレージの読み込みに失敗しました", e);
                 }
@@ -124,21 +286,36 @@
 
             // 表示モード（URLから開かれた場合は「文字起こし」をデフォルトにして閲覧しやすくする）
             const [viewMode, setViewMode] = useState(() => {
-                const params = new URLSearchParams(window.location.search);
-                return params.get('d') ? 'text' : 'input';
+                return getDataParamFromUrl() ? 'text' : 'input';
             });
 
-            // URLからデータを読み込んだ場合、URLバーをきれいに（クリーンアップ）する
+            // 新規事案リセット確認モーダルとトースト通知の状態管理
+            const [showResetModal, setShowResetModal] = useState(false);
+            const [toastMessage, setToastMessage] = useState(null);
+
+            const showToast = (msg, type = 'info') => {
+                setToastMessage({ msg, type });
+                setTimeout(() => setToastMessage(null), 3000);
+            };
+
+            // URLからデータを読み込んだ場合、URLバーをクリーンアップする
             useEffect(() => {
-                const params = new URLSearchParams(window.location.search);
-                if (params.get('d')) {
-                    window.history.replaceState({}, document.title, window.location.pathname);
+                try {
+                    if (getDataParamFromUrl()) {
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                    }
+                } catch (e) {
+                    // sandbox環境等でreplaceStateが制限される場合は無視
                 }
             }, []);
 
             // データが変更されるたびに自動保存
             useEffect(() => {
-                localStorage.setItem('ems-record-data', JSON.stringify(data));
+                try {
+                    localStorage.setItem('ems-record-data', JSON.stringify(data));
+                } catch (e) {
+                    console.error("ローカルストレージへの保存に失敗しました", e);
+                }
             }, [data]);
 
             // Cmd+P / Ctrl+P で印刷プレビュー＆印刷ダイアログを開く
@@ -183,70 +360,105 @@
                 }));
             };
 
-            const handleReset = () => {
-                if (window.confirm('入力内容をすべて消去して、新しい事案を作成しますか？\n（※一度消去すると復元できません）')) {
-                    setData(INITIAL_DATA);
+            const executeReset = () => {
+                setData(INITIAL_DATA);
+                try {
                     localStorage.removeItem('ems-record-data');
-                    setViewMode('input');
-                    window.scrollTo(0, 0);
-                }
+                } catch (e) {}
+                setShowResetModal(false);
+                setViewMode('input');
+                window.scrollTo(0, 0);
+                showToast('入力内容をリセットし、新規事案を作成しました。', 'success');
             };
 
             const handlePrint = () => window.print();
 
             return (
                 <div className="min-h-screen bg-gray-100 font-sans text-gray-800">
-                <header className="bg-blue-800 text-white p-4 shadow-md sticky top-0 z-10 no-print flex justify-between items-center">
+                {/* ヘッダー */}
+                <header className="bg-blue-800 text-white p-4 shadow-md sticky top-0 z-20 no-print flex justify-between items-center">
                     <div className="flex items-center gap-2">
-                    <HeartPulse size={24} />
-                    <h1 className="text-xl font-bold hidden sm:block">救急隊活動記録票（DX版）</h1>
-                    <span className="text-[10px] bg-blue-900 px-2 py-1 rounded-full border border-blue-700 hidden md:inline-block">自動保存ON</span>
+                        <HeartPulse size={24} />
+                        <h1 className="text-lg sm:text-xl font-bold">救急隊活動記録票（DX版）</h1>
+                        <span className="text-[10px] bg-blue-900 px-2 py-1 rounded-full border border-blue-700 hidden md:inline-block">自動保存ON</span>
                     </div>
                     <div className="flex gap-2 items-center">
-                    <button onClick={handleReset} className="flex items-center gap-1 px-3 py-2 rounded text-sm bg-red-600 hover:bg-red-500 text-white font-bold mr-2 shadow transition-colors" title="現在のデータを消去して新しく始める">
-                        <Trash2 size={16} /> 新規事案
-                    </button>
+                        <button onClick={() => setShowResetModal(true)} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-500 text-white font-bold shadow transition-colors" title="現在のデータを消去して新しく始める">
+                            <Trash2 size={16} /> 新規事案
+                        </button>
                     </div>
                 </header>
 
+                {/* トースト通知 */}
+                {toastMessage && (
+                    <div className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-bold flex items-center gap-2 no-print transition-all ${toastMessage.type === 'error' ? 'bg-red-600' : 'bg-gray-800'}`}>
+                        {toastMessage.type === 'error' ? <AlertCircle size={18} /> : <Check size={18} className="text-green-400" />}
+                        {toastMessage.msg}
+                    </div>
+                )}
+
+                {/* 新規事案リセット確認モーダル */}
+                {showResetModal && (
+                    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+                        <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+                            <div className="flex items-center gap-2 text-red-600 font-bold text-lg">
+                                <AlertCircle size={24} /> 新規事案の作成
+                            </div>
+                            <p className="text-sm text-gray-600 leading-relaxed">
+                                入力内容をすべて消去して、新しい事案を作成しますか？<br />
+                                <span className="text-red-500 font-medium">※一度消去すると復元できません。</span>
+                            </p>
+                            <div className="flex justify-end gap-3 pt-2">
+                                <button onClick={() => setShowResetModal(false)} className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 text-sm font-medium">
+                                    キャンセル
+                                </button>
+                                <button onClick={executeReset} className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold shadow">
+                                    消去して新規作成
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 <main className="p-4 max-w-6xl mx-auto">
+                    {/* ナビゲーションタブ */}
                     <div className="mb-4 no-print flex gap-2 border-b border-gray-300 pb-2 overflow-x-auto whitespace-nowrap">
-                    <button onClick={() => setViewMode('input')} className={`flex items-center gap-1 px-4 py-2 rounded transition-colors ${viewMode === 'input' ? 'bg-blue-600 text-white font-bold' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
-                        <Edit size={16} /> 入力フォーム
-                    </button>
-                    <button onClick={() => setViewMode('preview')} className={`flex items-center gap-1 px-4 py-2 rounded transition-colors ${viewMode === 'preview' ? 'bg-blue-600 text-white font-bold' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
-                        <FileText size={16} /> 印刷プレビュー
-                    </button>
-                    <button onClick={() => setViewMode('text')} className={`flex items-center gap-1 px-4 py-2 rounded transition-colors ${viewMode === 'text' ? 'bg-blue-600 text-white font-bold' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
-                        <ClipboardList size={16} /> 文字起こし
-                    </button>
-                    <button onClick={() => setViewMode('share')} className={`flex items-center gap-1 px-4 py-2 rounded transition-colors ${viewMode === 'share' ? 'bg-green-600 text-white font-bold' : 'bg-white text-green-700 hover:bg-green-50 border border-green-300'}`}>
-                        <Share2 size={16} /> データ連携 (引継・共有)
-                    </button>
+                        <button onClick={() => setViewMode('input')} className={`flex items-center gap-1 px-4 py-2 rounded-lg transition-colors ${viewMode === 'input' ? 'bg-blue-600 text-white font-bold shadow-sm' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
+                            <Edit size={16} /> 入力フォーム
+                        </button>
+                        <button onClick={() => setViewMode('preview')} className={`flex items-center gap-1 px-4 py-2 rounded-lg transition-colors ${viewMode === 'preview' ? 'bg-blue-600 text-white font-bold shadow-sm' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
+                            <FileText size={16} /> 印刷プレビュー
+                        </button>
+                        <button onClick={() => setViewMode('text')} className={`flex items-center gap-1 px-4 py-2 rounded-lg transition-colors ${viewMode === 'text' ? 'bg-blue-600 text-white font-bold shadow-sm' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'}`}>
+                            <ClipboardList size={16} /> 文字起こし
+                        </button>
+                        <button onClick={() => setViewMode('share')} className={`flex items-center gap-1 px-4 py-2 rounded-lg transition-colors ${viewMode === 'share' ? 'bg-green-600 text-white font-bold shadow-sm' : 'bg-white text-green-700 hover:bg-green-50 border border-green-300'}`}>
+                            <Share2 size={16} /> データ連携 (引継・共有)
+                        </button>
                     </div>
 
                     {viewMode === 'input' && <InputForm data={data} handleChange={handleChange} handleObservationChange={handleObservationChange} addObservation={addObservation} removeObservation={removeObservation} />}
                     
                     {viewMode === 'preview' && (
-                    <div className="flex flex-col items-center">
-                        <div className="mb-4 no-print w-full flex flex-col items-end max-w-[210mm] bg-yellow-50 p-4 border border-yellow-200 rounded text-sm text-gray-700 shadow-sm">
-                        <div className="mb-3 w-full text-left font-bold text-yellow-800">
-                            💡 印刷・PDF保存について
+                        <div className="flex flex-col items-center">
+                            <div className="mb-4 no-print w-full flex flex-col items-end max-w-[210mm] bg-yellow-50 p-4 border border-yellow-200 rounded-xl text-sm text-gray-700 shadow-sm">
+                                <div className="mb-3 w-full text-left font-bold text-yellow-800">
+                                    💡 印刷・PDF保存について
+                                </div>
+                                <ul className="list-disc pl-5 mb-4 w-full text-left space-y-1">
+                                    <li>PDFとして保存する場合は、開いた印刷画面のプリンター（送信先）を<strong>「PDFに保存」</strong>に変更してください。</li>
+                                    <li>キーボードの <strong>「Command + P」</strong>(Mac) または <strong>「Ctrl + P」</strong>(Windows) を押すことでも呼び出せます。</li>
+                                </ul>
+                                <button onClick={handlePrint} className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg shadow font-bold">
+                                    <Printer size={20} /> 印刷 / PDF保存画面を開く
+                                </button>
+                            </div>
+                            <PrintPreview data={data} />
                         </div>
-                        <ul className="list-disc pl-5 mb-4 w-full text-left space-y-1">
-                            <li>PDFとして保存する場合は、開いた印刷画面のプリンター（送信先）を<strong>「PDFに保存」</strong>に変更してください。</li>
-                            <li>キーボードの <strong>「Command + P」</strong>(Mac) または <strong>「Ctrl + P」</strong>(Windows) を押すことでも呼び出せます。</li>
-                        </ul>
-                        <button onClick={handlePrint} className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded shadow font-bold">
-                            <Printer size={20} /> 印刷 / PDF保存画面を開く
-                        </button>
-                        </div>
-                        <PrintPreview data={data} />
-                    </div>
                     )}
                     
-                    {viewMode === 'text' && <TextExport data={data} />}
-                    {viewMode === 'share' && <ShareExportImport data={data} setData={setData} />}
+                    {viewMode === 'text' && <TextExport data={data} showToast={showToast} />}
+                    {viewMode === 'share' && <ShareExportImport data={data} setData={setData} showToast={showToast} />}
                 </main>
                 </div>
             );
@@ -311,7 +523,7 @@
             return (
                 <div className="space-y-6 pb-20">
                 <Section title="1. 基本情報・活動時間" icon={<Clock className="text-blue-600" />}>
-                    <div className="mb-4 bg-blue-50 border border-blue-200 p-3 rounded-md flex flex-wrap items-center gap-x-6 gap-y-2 text-blue-800 shadow-sm">
+                    <div className="mb-4 bg-blue-50 border border-blue-200 p-3 rounded-lg flex flex-wrap items-center gap-x-6 gap-y-2 text-blue-800 shadow-sm">
                     <div className="font-bold flex items-center gap-1">
                         <Clock size={18} /> 現在時刻: {nowTimeStr}
                     </div>
@@ -345,24 +557,21 @@
                 </Section>
 
                 <Section title="2. 傷病者情報" icon={<User className="text-blue-600" />}>
+                    <div className="mb-4 bg-emerald-50 border border-emerald-200 p-3 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                        <AlertCircle size={16} className="shrink-0 text-emerald-600" />
+                        <span><strong>個人情報保護モード：</strong>氏名・住所・電話番号・生年月日は入力および保存を行いません。傷病者の表記は「事案番号」と「救急隊名」から自動生成されます。</span>
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Input label="氏名" name="patientName" value={data.patientName} onChange={handleChange} className="lg:col-span-2" />
+                    <div className="flex flex-col lg:col-span-2">
+                        <label className="text-sm font-medium text-gray-700 mb-1">傷病者表記（事案番号・救急隊名より自動生成）</label>
+                        <div className="border border-gray-200 bg-gray-100 rounded-lg px-3 py-1.5 text-sm font-bold text-gray-700 min-h-[34px] flex items-center">
+                            {getPatientDisplayName(data)}
+                        </div>
+                    </div>
                     <Select label="性別" name="gender" value={data.gender} onChange={handleChange} options={['男', '女', '不明']} />
                     <div className="flex items-end gap-2">
                         <Input label="年齢" type="number" name="age" value={data.age} onChange={handleChange} className="w-full" />
                         <span className="pb-2">歳</span>
-                    </div>
-                    <Input label="住所" name="address" value={data.address} onChange={handleChange} className="lg:col-span-3" />
-                    <Input label="電話番号" type="tel" name="phone" value={data.phone} onChange={handleChange} />
-                    <div className="lg:col-span-4 flex items-center gap-2">
-                        <label className="text-sm font-medium text-gray-700 w-20">生年月日:</label>
-                        <Select name="birthEra" value={data.birthEra} onChange={handleChange} options={['M', 'T', 'S', 'H', 'R']} className="w-20" />
-                        <Input name="birthYear" value={data.birthYear} onChange={handleChange} className="w-20" placeholder="年" />
-                        <span className="text-gray-500">年</span>
-                        <Input name="birthMonth" value={data.birthMonth} onChange={handleChange} className="w-16" placeholder="月" />
-                        <span className="text-gray-500">月</span>
-                        <Input name="birthDay" value={data.birthDay} onChange={handleChange} className="w-16" placeholder="日" />
-                        <span className="text-gray-500">日</span>
                     </div>
                     </div>
                 </Section>
@@ -378,9 +587,9 @@
                 </Section>
 
                 <Section title="4. 心停止・初期対応 (該当する場合のみ)" icon={<HeartPulse className="text-blue-600" />}>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-red-50 p-4 rounded-md border border-red-100">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-red-50 p-4 rounded-lg border border-red-100">
                     <div className="space-y-4">
-                        <div className="flex items-center gap-4">
+                        <div className="flex flex-wrap items-center gap-4">
                         <label className="font-medium w-32">口頭指導</label>
                         <RadioGroup name="verbalInstruction" value={data.verbalInstruction} onChange={handleChange} options={['有', '無']} />
                         {data.verbalInstruction === '有' && <Input type="time" name="verbalInstructionTime" value={data.verbalInstructionTime} onChange={handleChange} className="w-32" placeholder="時刻" />}
@@ -395,7 +604,7 @@
                             </>
                         )}
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="flex flex-wrap items-center gap-4">
                         <label className="font-medium w-32">心停止の推定原因</label>
                         <RadioGroup name="arrestCause" value={data.arrestCause} onChange={handleChange} options={['心原性', '非心原性']} />
                         </div>
@@ -445,7 +654,7 @@
                         {data.observations.map((obs) => (
                             <tr key={obs.id} className="border-b">
                             <td className="p-1"><input type="time" className="w-full border p-1 rounded" value={obs.time} onChange={(e) => handleObservationChange(obs.id, 'time', e.target.value)} /></td>
-                            <td className="p-1"><select className="w-full border p-1 rounded" value={obs.location} onChange={(e) => handleObservationChange(obs.id, 'location', e.target.value)}><option value=""></option><option value="現場">現場</option><option value="車内">車内</option><option value="病院">病院</option></select></td>
+                            <td className="p-1"><select className="w-full border p-1 rounded bg-white" value={obs.location} onChange={(e) => handleObservationChange(obs.id, 'location', e.target.value)}><option value=""></option><option value="現場">現場</option><option value="車内">車内</option><option value="病院">病院</option></select></td>
                             <td className="p-1"><input type="text" className="w-full border p-1 rounded" value={obs.consciousness} onChange={(e) => handleObservationChange(obs.id, 'consciousness', e.target.value)} /></td>
                             <td className="p-1"><input type="text" className="w-full border p-1 rounded" value={obs.respiration} onChange={(e) => handleObservationChange(obs.id, 'respiration', e.target.value)} /></td>
                             <td className="p-1"><input type="text" className="w-full border p-1 rounded" value={obs.pulse} onChange={(e) => handleObservationChange(obs.id, 'pulse', e.target.value)} /></td>
@@ -464,7 +673,7 @@
                     </table>
                     </div>
                     <div className="mt-2">
-                    <button onClick={addObservation} className="flex items-center gap-1 text-sm bg-blue-100 text-blue-700 px-3 py-1 rounded hover:bg-blue-200">
+                    <button onClick={addObservation} className="flex items-center gap-1 text-sm bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-200 font-medium">
                         <Plus size={16} /> 行を追加
                     </button>
                     </div>
@@ -473,7 +682,7 @@
 
                 <Section title="6. 収容医療機関・その他" icon={<Hospital className="text-blue-600" />}>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <div className="flex gap-6 lg:col-span-3 border-b pb-4">
+                    <div className="flex flex-wrap gap-6 lg:col-span-3 border-b pb-4">
                         <div className="flex items-center gap-2">
                         <label className="font-medium text-sm">同乗者</label>
                         <RadioGroup name="passenger" value={data.passenger} onChange={handleChange} options={['有', '無']} />
@@ -496,7 +705,7 @@
                     <Section title="7. 指示医師指示事項" icon={<FileText className="text-blue-600" />}>
                     <div className="space-y-6">
                         {doctorObs.map((obs, index) => (
-                        <div key={obs.id} className="p-4 bg-gray-50 border border-gray-200 rounded-md">
+                        <div key={obs.id} className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
                             <div className="font-bold text-blue-800 mb-3 flex items-center gap-2">
                             <span className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-sm">{index + 1}</span>
                             指示医師: {obs.doctor}
@@ -517,7 +726,7 @@
             );
         }
 
-        // --- プレビュー (印刷) コンポーネント (本物レイアウト完全再現) ---
+        // --- プレビュー (印刷) コンポーネント (本物レイアウト再現) ---
         function PrintPreview({ data }) {
             const splitDate = (dateStr) => {
                 if (!dateStr) return { year: '　　', month: '　', day: '　' };
@@ -537,7 +746,6 @@
             const hStr = (time) => time ? splitTime(time).h : '　';
             const mStr = (time) => time ? splitTime(time).m : '　';
 
-            // 四角いチェックボックス
             const PdfCheck = ({ checked, label }) => (
                 <span className="inline-flex items-center mr-3">
                     <span className="inline-flex items-center justify-center w-3 h-3 border border-black mr-1 bg-white text-[12px] font-sans leading-none pt-[1px]">
@@ -547,7 +755,6 @@
                 </span>
             );
 
-            // テキストを丸で囲む
             const PdfCircle = ({ checked, label }) => (
                 <span className={`relative inline-flex items-center justify-center px-0.5 mx-0.5 leading-none ${checked ? 'border border-black rounded-full' : ''}`}>
                     {label}
@@ -570,7 +777,7 @@
             }
 
             return (
-                <div id="print-area" className="w-full">
+                <div id="print-area" className="w-full overflow-x-auto">
                 <style>{`
                     @media print {
                         @page { margin: 10mm; size: A4 portrait; }
@@ -582,10 +789,9 @@
                         .print-page { page-break-after: always; height: 277mm; position: relative; }
                         .print-page:last-child { page-break-after: auto; }
                     }
-                    .print-page { background: white; color: black; padding: 2rem; margin: 0 auto 2rem auto; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); max-width: 210mm; font-size: 11px; line-height: 1.25; font-family: "MS Mincho", "Hiragino Mincho ProN", serif; box-sizing: border-box;}
-                    @media print { .print-page { padding: 0; margin: 0; box-shadow: none; max-width: 100%; } }
+                    .print-page { background: white; color: black; padding: 2rem; margin: 0 auto 2rem auto; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); min-width: 720px; max-width: 210mm; font-size: 11px; line-height: 1.25; font-family: "MS Mincho", "Hiragino Mincho ProN", serif; box-sizing: border-box;}
+                    @media print { .print-page { padding: 0; margin: 0; box-shadow: none; min-width: auto; max-width: 100%; } }
                     
-                    /* 完璧な罫線グリッドを構築するための専用クラス */
                     .pf-wrap { border: 2px solid #000; width: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
                     .pf-r { display: flex; width: 100%; border-bottom: 1px solid #000; box-sizing: border-box; min-height: 26px; }
                     .pf-r:last-child { border-bottom: none; }
@@ -595,11 +801,10 @@
                     .pf-v { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0.2em; display: flex; align-items: center; justify-content: center; text-align: center; }
                 `}</style>
 
-                <div className="print-page">
+                <div className="print-page rounded-sm">
                     <div className="text-center text-xl font-bold mb-2 tracking-widest font-sans">救急隊活動記録票</div>
                     
                     <div className="pf-wrap">
-                        
                         {/* 1. 発症・救急隊 */}
                         <div className="pf-r">
                             <div className="pf-c pf-lbl" style={{width: '12%'}}>発症日時</div>
@@ -657,34 +862,14 @@
                             <div className="pf-c pf-lbl" style={{width: '20%'}}>{hStr(data.arrivalAtHospitalTime)}<span className="text-[10px] font-normal font-serif mx-1">時</span>{mStr(data.arrivalAtHospitalTime)}<span className="text-[10px] font-normal font-serif ml-1">分</span></div>
                         </div>
 
-                        {/* 5. 傷病者情報 */}
-                        <div className="flex w-full border-b border-black">
-                            <div className="pf-c pf-v py-6" style={{width: '4%'}}>傷病者</div>
-                            <div className="flex flex-col" style={{width: '96%'}}>
-                                <div className="pf-r border-b border-black">
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>氏名</div>
-                                    <div className="pf-c font-sans font-bold text-[14px]" style={{width: '44%'}}>{data.patientName}</div>
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>性別</div>
-                                    <div className="pf-c" style={{width: '16%'}}><PdfCircle checked={data.gender === '男'} label="男" />・<PdfCircle checked={data.gender === '女'} label="女" /></div>
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>年齢</div>
-                                    <div className="pf-c" style={{width: '10%'}}><span className="w-8 text-center font-sans">{data.age}</span>歳</div>
-                                </div>
-                                <div className="pf-r border-b border-black">
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>住所</div>
-                                    <div className="pf-c font-sans" style={{width: '60%'}}>{data.address}</div>
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>電話</div>
-                                    <div className="pf-c font-sans" style={{width: '20%'}}>{data.phone}</div>
-                                </div>
-                                <div className="pf-r border-b-0">
-                                    <div className="pf-c pf-lbl" style={{width: '10%'}}>生年月日</div>
-                                    <div className="pf-c pl-4" style={{width: '90%'}}>
-                                        <PdfCircle checked={data.birthEra === 'T'} label="T" />・<PdfCircle checked={data.birthEra === 'S'} label="S" />・<PdfCircle checked={data.birthEra === 'H'} label="H" />・<PdfCircle checked={data.birthEra === 'R'} label="R" />
-                                        <span className="ml-6 w-6 text-center font-sans">{data.birthYear}</span>年
-                                        <span className="w-6 text-center font-sans">{data.birthMonth}</span>月
-                                        <span className="w-6 text-center font-sans">{data.birthDay}</span>日
-                                    </div>
-                                </div>
-                            </div>
+                        {/* 5. 傷病者情報 (個人情報保護対応：氏名自動表記・性別・年齢のみ) */}
+                        <div className="pf-r min-h-[34px]">
+                            <div className="pf-c pf-lbl" style={{width: '12%'}}>傷病者</div>
+                            <div className="pf-c font-sans font-bold text-[12px]" style={{width: '48%'}}>{getPatientDisplayName(data)}</div>
+                            <div className="pf-c pf-lbl" style={{width: '10%'}}>性別</div>
+                            <div className="pf-c justify-center" style={{width: '14%'}}><PdfCircle checked={data.gender === '男'} label="男" />・<PdfCircle checked={data.gender === '女'} label="女" /></div>
+                            <div className="pf-c pf-lbl" style={{width: '8%'}}>年齢</div>
+                            <div className="pf-c justify-center" style={{width: '8%'}}><span className="w-6 text-center font-sans">{data.age}</span>歳</div>
                         </div>
 
                         {/* 6. 発生状況 */}
@@ -851,14 +1036,14 @@
 
                 {/* --- 2ページ目以降 (続紙) --- */}
                 {extraPages.map((chunk, pageIndex) => (
-                    <div key={`page-${pageIndex}`} className="print-page">
+                    <div key={`page-${pageIndex}`} className="print-page rounded-sm">
                         <div className="flex justify-between items-end mb-2 border-b-2 border-black pb-1">
                             <div className="text-lg font-bold font-sans tracking-widest">
                             救急隊活動記録票 <span className="text-sm font-normal ml-2">(処置・観察経過 続紙 {pageIndex + 1})</span>
                             </div>
                             <div className="text-[12px] font-sans">
                             <span className="mr-4">事案番号: <span className="font-bold">{data.incidentNumber || '未入力'}</span></span>
-                            <span>氏名: <span className="font-bold text-[14px]">{data.patientName || '未入力'}</span></span>
+                            <span>傷病者: <span className="font-bold text-[13px]">{getPatientDisplayName(data)}</span></span>
                             </div>
                         </div>
                         <div className="pf-wrap mt-4">
@@ -908,7 +1093,7 @@
         // --- 汎用 UI コンポーネント ---
         function Section({ title, icon, children }) {
             return (
-                <div className="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
                 <h2 className="text-lg font-bold mb-4 flex items-center gap-2 border-b pb-2">{icon} {title}</h2>
                 {children}
                 </div>
@@ -924,7 +1109,7 @@
                     {hint && <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-1 rounded whitespace-nowrap">{hint}</span>}
                     </div>
                 )}
-                <input type={type} name={name} value={value} onChange={onChange} placeholder={placeholder} className="border border-gray-300 rounded px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors w-full" />
+                <input type={type} name={name} value={value} onChange={onChange} placeholder={placeholder} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors w-full" />
                 </div>
             );
         }
@@ -933,7 +1118,7 @@
             return (
                 <div className={`flex flex-col ${className}`}>
                 {label && <label className="text-sm font-medium text-gray-700 mb-1">{label}</label>}
-                <textarea name={name} value={value} onChange={onChange} placeholder={placeholder} rows={rows} className="border border-gray-300 rounded px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors resize-y w-full" />
+                <textarea name={name} value={value} onChange={onChange} placeholder={placeholder} rows={rows} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors resize-y w-full" />
                 </div>
             );
         }
@@ -942,7 +1127,7 @@
             return (
                 <div className={`flex flex-col ${className}`}>
                 {label && <label className="text-sm font-medium text-gray-700 mb-1">{label}</label>}
-                <select name={name} value={value} onChange={onChange} className="border border-gray-300 rounded px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                <select name={name} value={value} onChange={onChange} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
                     <option value="" disabled>{placeholder}</option>
                     {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                 </select>
@@ -972,200 +1157,342 @@
         }
 
         // --- データ連携 (エクスポート/インポート) コンポーネント ---
-        function ShareExportImport({ data, setData }) {
+        function ShareExportImport({ data, setData, showToast }) {
             const [importText, setImportText] = useState('');
             const [copied, setCopied] = useState(false);
             const [importStatus, setImportStatus] = useState(null);
-            
-            const canvasRefApp = useRef(null);
-            const canvasRefUrl = useRef(null);
-            const [qrLoaded, setQrLoaded] = useState(true);
+            const [qrErrorUrl, setQrErrorUrl] = useState(false);
+            const [qrErrorApp, setQrErrorApp] = useState(false);
+            const [zoomQr, setZoomQr] = useState(null); // { title, value }
 
-            const getExportString = () => {
+            // 現在のURLがスマホからアクセス可能な公開URLかを判定
+            const isPublicHost = (() => {
+                const proto = window.location.protocol;
+                const host = window.location.hostname || '';
+                if (proto !== 'https:' && proto !== 'http:') return false;
+                if (!host || host === 'localhost' || host === '127.0.0.1' || host.includes('usercontent.goog') || host.includes('webcontainer')) return false;
+                return true;
+            })();
+
+            const detectedBaseUrl = isPublicHost ? (window.location.origin + window.location.pathname) : '';
+            const [customBaseUrl, setCustomBaseUrl] = useState(() => {
                 try {
-                const compactData = {};
-                Object.keys(data).forEach(key => {
-                    if (key !== 'observations' && data[key] !== '' && data[key] !== INITIAL_DATA[key]) {
-                    compactData[key] = data[key];
-                    }
-                });
-                const validObs = data.observations.map(obs => {
-                    const cObs = {};
-                    Object.keys(obs).forEach(k => {
-                    if (obs[k] !== '' && k !== 'id') cObs[k] = obs[k];
-                    });
-                    return cObs;
-                }).filter(obs => Object.keys(obs).length > 0);
-                if (validObs.length > 0) compactData.observations = validObs;
-
-                const jsonString = JSON.stringify(compactData);
-                const encoded = btoa(encodeURIComponent(jsonString));
-                return `EMS:${encoded}`;
+                    return localStorage.getItem('ems-public-url') || '';
                 } catch (e) {
-                console.error('Export error', e);
-                return '';
+                    return '';
                 }
+            });
+
+            const handleBaseUrlChange = (e) => {
+                const val = e.target.value;
+                setCustomBaseUrl(val);
+                try {
+                    localStorage.setItem('ems-public-url', val);
+                } catch (err) {}
             };
 
-            const exportString = getExportString();
-            const exportUrl = window.location.origin + window.location.pathname + '?d=' + encodeURIComponent(exportString);
+            const canvasRefApp = useRef(null);
+            const canvasRefUrl = useRef(null);
+            const canvasRefZoom = useRef(null);
+
+            // 医療機関向けは検証コメントを除外してさらに軽量化
+            const exportStringHospital = encodeRecordData(data, true);
+            // 検証官向けは全データを含めて圧縮
+            const exportStringFull = encodeRecordData(data, false);
+
+            // 使用する公開URL（手入力があれば優先、なければ自動検出）
+            const activeBaseUrl = (customBaseUrl.trim() || detectedBaseUrl).split('#')[0].split('?')[0];
+            const hasValidUrl = /^https?:\/\/[^/\s]+/i.test(activeBaseUrl);
+            const exportUrl = hasValidUrl ? `${activeBaseUrl}#d=${exportStringHospital}` : '';
+
+            // QRコードの読み取りやすさ目安を判定
+            const getQrDensityBadge = (len) => {
+                if (len <= 400) return { label: '読み取り：非常に良好', color: 'bg-emerald-100 text-emerald-800' };
+                if (len <= 900) return { label: '読み取り：良好', color: 'bg-blue-100 text-blue-800' };
+                if (len <= 1800) return { label: 'やや細かい（拡大表示を推奨）', color: 'bg-amber-100 text-amber-800' };
+                return { label: 'データ過多（メール/コピー推奨）', color: 'bg-red-100 text-red-800' };
+            };
+
+            const urlBadge = getQrDensityBadge(exportUrl.length);
+            const appBadge = getQrDensityBadge(exportStringFull.length);
 
             useEffect(() => {
-                if (qrLoaded && exportString && window.QRious) {
-                try {
-                    // 医療機関向け(URL形式のQR)
-                    if (canvasRefUrl.current) {
-                        new window.QRious({
-                        element: canvasRefUrl.current,
-                        value: exportUrl,
-                        size: 220,
-                        level: 'L'
-                        });
+                if (window.QRious) {
+                    if (canvasRefUrl.current && exportUrl) {
+                        try {
+                            new window.QRious({
+                                element: canvasRefUrl.current,
+                                value: exportUrl,
+                                size: 260,
+                                level: 'L'
+                            });
+                            setQrErrorUrl(false);
+                        } catch (e) {
+                            console.error("医療機関QR生成エラー", e);
+                            setQrErrorUrl(true);
+                        }
                     }
-                    // 検証官向け(文字列形式のQR)
-                    if (canvasRefApp.current) {
-                        new window.QRious({
-                        element: canvasRefApp.current,
-                        value: exportString,
-                        size: 220,
-                        level: 'L'
-                        });
+                    if (canvasRefApp.current && exportStringFull) {
+                        try {
+                            new window.QRious({
+                                element: canvasRefApp.current,
+                                value: exportStringFull,
+                                size: 260,
+                                level: 'L'
+                            });
+                            setQrErrorApp(false);
+                        } catch (e) {
+                            console.error("検証官QR生成エラー", e);
+                            setQrErrorApp(true);
+                        }
                     }
-                } catch (e) {
-                    console.error("QR生成エラー");
                 }
+            }, [exportStringFull, exportUrl]);
+
+            // 拡大表示モーダル用のQR描画
+            useEffect(() => {
+                if (zoomQr && canvasRefZoom.current && window.QRious) {
+                    try {
+                        const zoomSize = Math.min(window.innerWidth - 64, 420);
+                        new window.QRious({
+                            element: canvasRefZoom.current,
+                            value: zoomQr.value,
+                            size: zoomSize,
+                            level: 'L'
+                        });
+                    } catch (e) {
+                        console.error("拡大QR生成エラー", e);
+                    }
                 }
-            }, [qrLoaded, exportString, exportUrl]);
+            }, [zoomQr]);
 
             const handleCopy = () => {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(exportString).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 3000);
-                });
-                } else {
-                const textArea = document.createElement("textarea");
-                textArea.value = exportString;
-                document.body.appendChild(textArea);
-                textArea.select();
-                try {
-                    document.execCommand('copy');
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 3000);
-                } catch (err) {
-                    alert("コピーに失敗しました。下のテキストボックスから手動でコピーしてください。");
-                }
-                document.body.removeChild(textArea);
-                }
+                copyTextToClipboard(exportStringFull)
+                    .then(() => {
+                        setCopied(true);
+                        showToast('共有コードをコピーしました！', 'success');
+                        setTimeout(() => setCopied(false), 3000);
+                    })
+                    .catch(() => {
+                        showToast('コピーに失敗しました。', 'error');
+                    });
             };
 
             const handleMailTo = () => {
                 const subject = encodeURIComponent(`救急活動記録データ（事案番号: ${data.incidentNumber || '未定'}）`);
-                const body = encodeURIComponent(`以下のコードを検証官のシステムの「データを受け取る」枠に貼り付けて復元してください。\n\n${exportString}`);
+                const body = encodeURIComponent(`以下のコードを検証官のシステムの「データを受け取る」枠に貼り付けて復元してください。\n\n${exportStringFull}`);
                 window.location.href = `mailto:?subject=${subject}&body=${body}`;
             };
 
             const handleImport = () => {
                 try {
-                const targetText = importText.trim();
-                if (!targetText.startsWith('EMS:')) {
-                    throw new Error('フォーマットエラー: EMS: から始まる必要があります');
-                }
-                const encoded = targetText.replace('EMS:', '');
-                const jsonString = decodeURIComponent(atob(encoded));
-                const parsedData = JSON.parse(jsonString);
-                
-                const restoredData = { ...INITIAL_DATA, ...parsedData };
-                if (parsedData.observations) {
-                    restoredData.observations = parsedData.observations.map((obs, idx) => ({
-                    ...INITIAL_DATA.observations[0], 
-                    ...obs,
-                    id: Date.now() + idx 
-                    }));
-                }
-                
-                setData(restoredData);
-                setImportStatus('success');
-                setImportText('');
-                setTimeout(() => setImportStatus(null), 3000);
+                    const restoredData = decodeRecordData(importText);
+                    setData(restoredData);
+                    setImportStatus('success');
+                    setImportText('');
+                    showToast('データの復元に成功しました！', 'success');
+                    setTimeout(() => setImportStatus(null), 3000);
                 } catch (e) {
-                console.error('Import error', e);
-                setImportStatus('error');
-                setTimeout(() => setImportStatus(null), 3000);
+                    console.error('Import error', e);
+                    setImportStatus('error');
+                    showToast('コードの形式が正しくありません。', 'error');
+                    setTimeout(() => setImportStatus(null), 3000);
                 }
             };
 
             return (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl mx-auto">
-                <div className="space-y-6">
-                    {/* 医療機関への申し送り */}
-                    <div className="bg-white p-6 rounded-lg shadow-sm border border-blue-200 bg-blue-50/30">
-                        <div className="flex items-center gap-2 mb-4 border-b border-blue-200 pb-2">
-                        <Hospital className="text-blue-700" />
-                        <h2 className="text-lg font-bold text-blue-800">医療機関へ申し送る (QR)</h2>
+                <div className="max-w-4xl mx-auto space-y-8 pb-12">
+                {/* QRコード拡大表示モーダル */}
+                {zoomQr && (
+                    <div
+                        className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+                        onClick={() => setZoomQr(null)}
+                    >
+                        <div
+                            className="bg-white rounded-2xl p-6 max-w-lg w-full flex flex-col items-center space-y-4 shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <h3 className="text-lg font-bold text-gray-800">{zoomQr.title}</h3>
+                            <div className="p-4 bg-white border-2 border-gray-200 rounded-xl">
+                                <canvas ref={canvasRefZoom} className="mx-auto block"></canvas>
+                            </div>
+                            <p className="text-xs text-gray-500 text-center">画面の明るさを最大にすると、さらに読み取りやすくなります。</p>
+                            <button
+                                onClick={() => setZoomQr(null)}
+                                className="w-full py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-bold text-sm"
+                            >
+                                閉じる
+                            </button>
                         </div>
-                        <p className="text-sm text-gray-700 mb-4">
-                            病院の医師や看護師のスマホ（標準カメラ）でこのQRコードを読み取ってもらうと、相手の端末の画面に記録サマリー（文字起こし）がそのまま表示されます。
+                    </div>
+                )}
+
+                {/* 1. 医療機関への申し送り */}
+                <section className="bg-white p-6 md:p-8 rounded-xl shadow-sm border border-blue-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-6 border-b border-blue-100 pb-3">
+                        <div className="flex items-center gap-2">
+                            <Hospital className="text-blue-600" size={28} />
+                            <h2 className="text-xl font-bold text-gray-800">医療機関への申し送り <span className="text-sm font-normal text-gray-500 ml-2">(サマリー共有)</span></h2>
+                        </div>
+                        {hasValidUrl && (
+                            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${urlBadge.color}`}>
+                                {urlBadge.label}
+                            </span>
+                        )}
+                    </div>
+
+                    {/* 公開URLの確認・設定エリア（プレビュー環境やローカル実行時のアクセス不能を防止） */}
+                    {!isPublicHost && (
+                        <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+                            <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
+                                <AlertCircle size={18} className="shrink-0" />
+                                プレビュー環境で開いています（スマホで読み取るには公開URLの設定が必要です）
+                            </div>
+                            <p className="text-xs text-amber-700 leading-relaxed">
+                                GitHub Pagesにアップロードした実際のURLを入力してください。一度入力すると記憶され、Android等から正しく開けるQRコードが生成されます。
+                            </p>
+                            <input
+                                type="url"
+                                value={customBaseUrl}
+                                onChange={handleBaseUrlChange}
+                                placeholder="例: https://あなたのID.github.io/リポジトリ名/index.html"
+                                className="w-full border border-amber-300 bg-white rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+                            />
+                        </div>
+                    )}
+
+                    <div className="flex flex-col md:flex-row items-center gap-8">
+                        <div className="flex-1 text-gray-600 space-y-3 leading-relaxed">
+                            <p>病院の医師・看護師の<strong>スマホ（標準カメラ）</strong>で、右のQRコードを読み取ってもらってください。</p>
+                            <p>相手の端末画面に、入力した記録サマリー（文字起こし）がそのまま表示されます。</p>
+                            <p className="text-xs text-blue-600 bg-blue-50 p-2.5 rounded-lg">
+                                💡 データを自動圧縮し、活動検証コメントを除外して軽量化しています。また、<code>#d=</code> 形式でURLを生成するため、入力データがサーバーへ送信されず安全です。
+                            </p>
+                            {hasValidUrl && (
+                                <div className="text-[11px] text-gray-400 break-all pt-1">
+                                    リンク先ベースURL: <span className="font-mono text-gray-500">{activeBaseUrl}</span>
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex flex-col items-center gap-2 shrink-0">
+                            {!hasValidUrl ? (
+                                <div className="w-[260px] h-[260px] flex flex-col items-center justify-center p-4 bg-gray-50 border-2 border-dashed border-gray-300 rounded-xl text-center text-xs text-gray-500 space-y-2">
+                                    <QrCode size={36} className="text-gray-400" />
+                                    <span>上の入力欄にGitHub Pagesの公開URLを入力すると、ここにQRコードが表示されます。</span>
+                                </div>
+                            ) : qrErrorUrl ? (
+                                <div className="w-[260px] h-[260px] flex flex-col items-center justify-center p-4 bg-red-50 border border-red-200 rounded-xl text-center text-xs text-red-700">
+                                    <AlertCircle size={28} className="mb-2" />
+                                    入力文字数がQRコードの上限を超えています。「文字起こし」からコピーして共有してください。
+                                </div>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setZoomQr({ title: '医療機関への申し送り用QRコード', value: exportUrl })}
+                                    className="p-3 bg-white border-2 border-blue-100 hover:border-blue-400 rounded-xl shadow-sm transition-colors cursor-zoom-in"
+                                    title="タップして拡大表示"
+                                >
+                                    <canvas ref={canvasRefUrl} className="mx-auto block"></canvas>
+                                </button>
+                            )}
+                            {hasValidUrl && !qrErrorUrl && (
+                                <button
+                                    type="button"
+                                    onClick={() => setZoomQr({ title: '医療機関への申し送り用QRコード', value: exportUrl })}
+                                    className="text-xs text-blue-600 hover:underline font-medium"
+                                >
+                                    🔍 タップして大きく表示
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </section>
+
+                {/* 2. 検証官へのデータ引継ぎ */}
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* 送信する側 (自隊) */}
+                    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                        <div className="flex items-center justify-between gap-2 mb-5 border-b pb-3">
+                            <div className="flex items-center gap-2">
+                                <Upload className="text-indigo-600" size={24} />
+                                <h2 className="text-lg font-bold text-gray-800">活動記録を送る <span className="text-sm font-normal text-gray-500 ml-1">(自隊)</span></h2>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${appBadge.color}`}>
+                                {appBadge.label}
+                            </span>
+                        </div>
+                        <div className="space-y-6">
+                            <div className="flex flex-col items-center gap-2">
+                                <span className="text-xs font-bold text-gray-500">検証官PCのリーダーで読み取り（タップで拡大）</span>
+                                {qrErrorApp ? (
+                                    <div className="w-[260px] h-[180px] flex flex-col items-center justify-center p-4 bg-red-50 border border-red-200 rounded-xl text-center text-xs text-red-700">
+                                        <AlertCircle size={24} className="mb-1" />
+                                        データ量が多いためQR生成できません。下の「メール送信」または「コードコピー」をご利用ください。
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setZoomQr({ title: '検証官への引継ぎ用QRコード', value: exportStringFull })}
+                                        className="p-2 border-2 border-gray-200 hover:border-indigo-400 rounded-xl transition-colors cursor-zoom-in"
+                                        title="タップして拡大表示"
+                                    >
+                                        <canvas ref={canvasRefApp} className="mx-auto block"></canvas>
+                                    </button>
+                                )}
+                            </div>
+                            
+                            <div className="grid grid-cols-2 gap-3">
+                                <button onClick={handleMailTo} className="flex flex-col items-center justify-center gap-2 py-3 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors text-sm font-medium text-gray-700">
+                                    <Mail size={20} className="text-gray-500" />
+                                    メール送信
+                                </button>
+                                <button onClick={handleCopy} className={`flex flex-col items-center justify-center gap-2 py-3 border rounded-lg transition-colors text-sm font-medium ${copied ? 'bg-green-50 border-green-300 text-green-700' : 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-700'}`}>
+                                    {copied ? <Check size={20} className="text-green-600" /> : <Copy size={20} className="text-gray-500" />}
+                                    {copied ? 'コピー完了' : 'コードコピー'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 受け取る側 (検証官) */}
+                    <div className="bg-white p-6 rounded-xl shadow-sm border border-emerald-100 bg-emerald-50/20">
+                        <div className="flex items-center gap-2 mb-5 border-b border-emerald-100 pb-3">
+                            <Download className="text-emerald-600" size={24} />
+                            <h2 className="text-lg font-bold text-gray-800">活動記録を受け取る <span className="text-sm font-normal text-gray-500 ml-1">(検証官)</span></h2>
+                        </div>
+                        <p className="text-xs text-gray-600 mb-3">
+                            受信したコードを貼り付けるか、枠を選択してQRコードリーダーを使用してください。
                         </p>
-                        <div className="flex justify-center bg-white p-4 border rounded shadow-sm">
-                            <canvas ref={canvasRefUrl} className="max-w-full"></canvas>
-                        </div>
-                        <p className="text-[10px] text-gray-500 mt-2 text-center">※このシステムがWeb上(GitHub等)で公開されている必要があります。</p>
-                    </div>
-                    
-                    {/* エクスポート (検証官側へ) */}
-                    <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                        <div className="flex items-center gap-2 mb-4 border-b pb-2">
-                        <Download className="text-blue-600" />
-                        <h2 className="text-lg font-bold">1. 検証官へデータを送る</h2>
-                        </div>
-                        <div className="space-y-4">
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-md">
-                            <h3 className="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1"><Mail size={16}/> スマホのメールで送付する</h3>
-                            <p className="text-xs text-gray-600 mb-3">配備されたスマホのメールアプリを直接起動し、検証官等のアドレスへ送信します。</p>
-                            <button onClick={handleMailTo} className="w-full flex justify-center items-center gap-2 py-2.5 rounded shadow transition-colors font-bold bg-blue-600 hover:bg-blue-700 text-white text-sm">
-                            メールアプリを起動
-                            </button>
-                        </div>
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-md">
-                            <h3 className="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1"><QrCode size={16}/> 専用QRコードで読み取らせる</h3>
-                            <p className="text-xs text-gray-600 mb-2">検証官PCのバーコードリーダーで読み取ります（完全オフライン）。</p>
-                            <div className="flex justify-center bg-white p-2 border rounded">
-                            <canvas ref={canvasRefApp} className="max-w-full"></canvas>
+                        <textarea
+                            value={importText}
+                            onChange={(e) => setImportText(e.target.value)}
+                            placeholder="コードを入力 (EMS2:... または EMS:...)"
+                            className="w-full h-36 border border-gray-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none mb-4 font-mono resize-none shadow-inner"
+                        />
+                        <button 
+                            onClick={handleImport}
+                            disabled={!importText.trim()}
+                            className="w-full flex justify-center items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:text-gray-500 text-white py-3.5 rounded-lg shadow-sm transition-colors font-bold text-base"
+                        >
+                            データを復元する
+                        </button>
+                        {importStatus === 'success' && (
+                            <div className="mt-4 text-emerald-600 text-sm font-bold flex items-center justify-center gap-1">
+                                <Check size={18} /> 復元に成功しました！
                             </div>
-                        </div>
-                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-md">
-                            <h3 className="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1"><Copy size={16}/> コードをコピーして共有</h3>
-                            <div className="bg-white border border-gray-300 p-2 rounded mb-2 h-16 overflow-hidden break-all text-[10px] text-gray-400 font-mono select-all">
-                            {exportString}
+                        )}
+                        {importStatus === 'error' && (
+                            <div className="mt-4 text-red-600 text-sm font-bold flex items-center justify-center gap-1">
+                                <AlertCircle size={18} /> コードが正しくありません
                             </div>
-                            <button onClick={handleCopy} className={`w-full flex justify-center items-center gap-2 py-2 rounded transition-colors font-bold text-sm ${copied ? 'bg-green-600 text-white' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-100'}`}>
-                            {copied ? <Check size={16} /> : <Copy size={16} />}
-                            {copied ? 'コピーしました！' : '文字列をコピー'}
-                            </button>
-                        </div>
-                        </div>
+                        )}
                     </div>
-                </div>
-                
-                {/* インポート (検証官側) */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-green-200 bg-green-50/30 self-start">
-                    <div className="flex items-center gap-2 mb-4 border-b border-green-200 pb-2">
-                    <Upload className="text-green-700" />
-                    <h2 className="text-lg font-bold text-green-800">2. データを受け取る (検証官)</h2>
-                    </div>
-                    <p className="text-sm text-gray-600 mb-4">送られてきた「共有コード」を下の枠に貼り付けるか、テキストボックスを選択した状態でQRコードリーダーを使って読み取り、復元ボタンを押してください。</p>
-                    <textarea value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="ここに「EMS:」から始まる共有コードを貼り付け、またはバーコードリーダーで入力してください" className="w-full h-40 border border-gray-300 rounded p-3 text-sm focus:ring-2 focus:ring-green-500 outline-none mb-4 font-mono resize-none shadow-inner" />
-                    <button onClick={handleImport} disabled={!importText.trim()} className="w-full flex justify-center items-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white py-3 rounded shadow transition-colors font-bold">
-                    <Share2 size={20} /> 入力データを復元する
-                    </button>
-                    {importStatus === 'success' && <div className="mt-3 p-2 bg-green-100 text-green-800 text-sm font-bold text-center rounded border border-green-300 flex items-center justify-center gap-1"><Check size={16} /> データの復元に成功しました！</div>}
-                    {importStatus === 'error' && <div className="mt-3 p-2 bg-red-100 text-red-800 text-sm font-bold text-center rounded border border-red-300 flex items-center justify-center gap-1"><AlertCircle size={16} /> コードが正しくありません。</div>}
-                </div>
+                </section>
                 </div>
             );
         }
 
+        // --- 個別検証コメントコンポーネント ---
         function ValidationComments({ sectionId, data, handleChange }) {
             const scoreName = `val${sectionId}Score`;
             const scoreValue = data[scoreName];
@@ -1183,10 +1510,10 @@
                 <div className="mt-6 pt-4 border-t border-gray-200 border-dashed">
                 <h3 className="text-sm font-bold text-gray-600 flex items-center gap-1 mb-3"><ClipboardCheck size={16} /> この項目の活動検証</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-blue-50/50 p-3 border border-blue-100 rounded-md">
+                    <div className="bg-blue-50/50 p-3 border border-blue-100 rounded-lg">
                     <Textarea label="活動隊（自隊）コメント" name={`val${sectionId}TeamComment`} value={data[`val${sectionId}TeamComment`]} onChange={handleChange} placeholder="活動の振り返り、遅延理由、現場での判断理由など" rows={4} />
                     </div>
-                    <div className="bg-yellow-50 p-3 border border-yellow-200 rounded-md flex flex-col gap-3">
+                    <div className="bg-yellow-50 p-3 border border-yellow-200 rounded-lg flex flex-col gap-3">
                     <div>
                         <div className="flex justify-between items-end mb-1">
                         <label className="text-sm font-medium text-gray-700">検証官 評価 (標準=0)</label>
@@ -1194,7 +1521,7 @@
                         </div>
                         <div className="flex gap-1">
                         {scoreOptions.map(opt => (
-                            <button key={opt.value} type="button" onClick={() => setScore(opt.value)} className={`flex-1 py-1 px-0.5 text-xs md:text-sm border rounded flex flex-col items-center justify-center transition-all duration-200 ${scoreValue === opt.value ? opt.activeClass : 'bg-white text-gray-500 border-gray-300 hover:bg-gray-50'}`}>
+                            <button key={opt.value} type="button" onClick={() => setScore(opt.value)} className={`flex-1 py-1 px-0.5 text-xs md:text-sm border rounded-lg flex flex-col items-center justify-center transition-all duration-200 ${scoreValue === opt.value ? opt.activeClass : 'bg-white text-gray-500 border-gray-300 hover:bg-gray-50'}`}>
                             <span className="text-sm md:text-base">{opt.label}</span>
                             <span className="text-[9px] md:text-[10px] leading-tight">{opt.desc}</span>
                             </button>
@@ -1209,7 +1536,7 @@
         }
 
         // --- テキスト出力 (文字起こし) コンポーネント ---
-        function TextExport({ data }) {
+        function TextExport({ data, showToast }) {
             const [copied, setCopied] = useState(false);
 
             const renderValidation = (id, title) => {
@@ -1220,14 +1547,14 @@
                 let res = `\n  【検証: ${title}】\n`;
                 if (team) res += `  [自隊] ${team.split('\n').join('\n  ')}\n`;
                 if (insp || score) {
-                res += `  [検証官]`;
-                if (score) {
-                    const scoreDesc = score === '0' ? '標準的' : (parseInt(score) > 0 ? '良好' : '要改善');
-                    const scoreDisplay = parseInt(score) > 0 ? `+${score}` : score;
-                    res += ` 評価: ${scoreDisplay} (${scoreDesc})`;
-                }
-                res += `\n`;
-                if (insp) res += `           ${insp.split('\n').join('\n           ')}\n`;
+                    res += `  [検証官]`;
+                    if (score) {
+                        const scoreDesc = score === '0' ? '標準的' : (parseInt(score) > 0 ? '良好' : '要改善');
+                        const scoreDisplay = parseInt(score) > 0 ? `+${score}` : score;
+                        res += ` 評価: ${scoreDisplay} (${scoreDesc})`;
+                    }
+                    res += `\n`;
+                    if (insp) res += `           ${insp.split('\n').join('\n           ')}\n`;
                 }
                 return res;
             };
@@ -1251,11 +1578,8 @@
                 text += renderValidation('1', '基本情報・活動時間');
 
                 text += `\n■ 傷病者情報\n`;
-                if (data.patientName) text += `氏名: ${data.patientName}\n`;
+                text += `傷病者: ${getPatientDisplayName(data)}\n`;
                 text += `性別: ${data.gender || '未設定'} / 年齢: ${data.age ? data.age + '歳' : '未設定'}\n`;
-                if (data.address) text += `住所: ${data.address}\n`;
-                if (data.phone) text += `電話: ${data.phone}\n`;
-                if (data.birthYear) text += `生年月日: ${data.birthEra}${data.birthYear}年${data.birthMonth}月${data.birthDay}日\n`;
 
                 text += `\n■ 発生状況・主訴\n`;
                 if (data.occurrenceLocation) text += `発生場所: ${data.occurrenceLocation}\n`;
@@ -1266,33 +1590,33 @@
 
                 const hasCardiac = data.verbalInstruction === '有' || data.witnessedArrest === '有' || data.bystanderCpr === '有' || data.initialEcg;
                 if (hasCardiac) {
-                text += `\n■ 心停止・初期対応\n`;
-                text += `口頭指導: ${data.verbalInstruction} ${data.verbalInstructionTime ? '('+data.verbalInstructionTime+')' : ''}\n`;
-                text += `推定原因: ${data.arrestCause || '未設定'}\n`;
-                text += `目撃: ${data.witnessedArrest} ${data.witnessedBy ? '['+data.witnessedBy+']' : ''} ${data.witnessedTime}\n`;
-                text += `バイスタンダーCPR: ${data.bystanderCpr} ${data.bystanderCprBy ? '['+data.bystanderCprBy+']' : ''} ${data.bystanderCprTime}\n`;
-                if (data.initialEcg) text += `初期ECG: ${data.initialEcg} (${data.initialEcgLocation}) ${data.initialEcgTime} 評価:${data.initialEcgEval}\n`;
-                text += renderValidation('4', '心停止・初期対応');
+                    text += `\n■ 心停止・初期対応\n`;
+                    text += `口頭指導: ${data.verbalInstruction} ${data.verbalInstructionTime ? '('+data.verbalInstructionTime+')' : ''}\n`;
+                    text += `推定原因: ${data.arrestCause || '未設定'}\n`;
+                    text += `目撃: ${data.witnessedArrest} ${data.witnessedBy ? '['+data.witnessedBy+']' : ''} ${data.witnessedTime}\n`;
+                    text += `バイスタンダーCPR: ${data.bystanderCpr} ${data.bystanderCprBy ? '['+data.bystanderCprBy+']' : ''} ${data.bystanderCprTime}\n`;
+                    if (data.initialEcg) text += `初期ECG: ${data.initialEcg} (${data.initialEcgLocation}) ${data.initialEcgTime} 評価:${data.initialEcgEval}\n`;
+                    text += renderValidation('4', '心停止・初期対応');
                 }
 
                 const validObs = data.observations.filter(o => o.time || o.consciousness || o.bp || o.pulse || o.respiration || o.spo2 || o.treatment || o.notes);
                 if (validObs.length > 0) {
-                text += `\n■ 観察・処置経過\n`;
-                validObs.forEach((o) => {
-                    let line = `[${o.time || '--:--'}] ${o.location ? o.location+' ' : ''}`;
-                    let vitals = [];
-                    if (o.consciousness) vitals.push(`意識:${o.consciousness}`);
-                    if (o.respiration) vitals.push(`呼吸:${o.respiration}`);
-                    if (o.pulse) vitals.push(`脈拍:${o.pulse}`);
-                    if (o.bp) vitals.push(`血圧:${o.bp}`);
-                    if (o.spo2) vitals.push(`SpO2:${o.spo2}`);
-                    if (o.ecg) vitals.push(`ECG:${o.ecg}`);
-                    if (vitals.length > 0) line += `| ${vitals.join(' ')} `;
-                    if (o.treatment) line += `| 処置:${o.treatment} `;
-                    if (o.notes) line += `| 備考:${o.notes}`;
-                    text += line.trim() + '\n';
-                });
-                text += renderValidation('5', '観察・処置経過');
+                    text += `\n■ 観察・処置経過\n`;
+                    validObs.forEach((o) => {
+                        let line = `[${o.time || '--:--'}] ${o.location ? o.location+' ' : ''}`;
+                        let vitals = [];
+                        if (o.consciousness) vitals.push(`意識:${o.consciousness}`);
+                        if (o.respiration) vitals.push(`呼吸:${o.respiration}`);
+                        if (o.pulse) vitals.push(`脈拍:${o.pulse}`);
+                        if (o.bp) vitals.push(`血圧:${o.bp}`);
+                        if (o.spo2) vitals.push(`SpO2:${o.spo2}`);
+                        if (o.ecg) vitals.push(`ECG:${o.ecg}`);
+                        if (vitals.length > 0) line += `| ${vitals.join(' ')} `;
+                        if (o.treatment) line += `| 処置:${o.treatment} `;
+                        if (o.notes) line += `| 備考:${o.notes}`;
+                        text += line.trim() + '\n';
+                    });
+                    text += renderValidation('5', '観察・処置経過');
                 }
 
                 text += `\n■ 収容医療機関・その他\n`;
@@ -1305,12 +1629,12 @@
 
                 const doctorObs = data.observations.filter(obs => obs.doctor && obs.doctor.trim() !== '' && (obs.instructionText || obs.instructionTime));
                 if (doctorObs.length > 0) {
-                text += `\n■ 指示医師指示事項\n`;
-                doctorObs.forEach(o => {
-                    text += `【${o.doctor}医師】 指示時間:${o.instructionTime || '未入力'}\n`;
-                    if (o.instructionText) text += `${o.instructionText}\n`;
-                });
-                text += renderValidation('7', '指示医師指示事項');
+                    text += `\n■ 指示医師指示事項\n`;
+                    doctorObs.forEach(o => {
+                        text += `【${o.doctor}医師】 指示時間:${o.instructionTime || '未入力'}\n`;
+                        if (o.instructionText) text += `${o.instructionText}\n`;
+                    });
+                    text += renderValidation('7', '指示医師指示事項');
                 }
                 return text.trim();
             };
@@ -1318,42 +1642,30 @@
             const summaryText = generateSummary(data);
 
             const handleCopy = () => {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(summaryText).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                });
-                } else {
-                const textArea = document.createElement("textarea");
-                textArea.value = summaryText;
-                textArea.style.position = "fixed";
-                document.body.appendChild(textArea);
-                textArea.focus();
-                textArea.select();
-                try {
-                    document.execCommand('copy');
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                } catch (err) {
-                    alert("コピーに失敗しました。手動でコピーしてください。");
-                }
-                document.body.removeChild(textArea);
-                }
+                copyTextToClipboard(summaryText)
+                    .then(() => {
+                        setCopied(true);
+                        showToast('サマリーテキストをコピーしました！', 'success');
+                        setTimeout(() => setCopied(false), 2000);
+                    })
+                    .catch(() => {
+                        showToast('コピーに失敗しました。', 'error');
+                    });
             };
 
             return (
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 max-w-4xl mx-auto">
-                <div className="flex justify-between items-center mb-6">
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 max-w-4xl mx-auto">
+                <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
                     <div>
                     <h2 className="text-xl font-bold flex items-center gap-2"><ClipboardList className="text-blue-600" /> 文字起こし（テキスト出力）</h2>
                     <p className="text-sm text-gray-500 mt-1">入力したデータがテキスト形式でまとめられています。電子カルテ等への転記にご利用ください。</p>
                     </div>
-                    <button onClick={handleCopy} className={`flex items-center gap-2 px-6 py-2 rounded shadow transition-colors font-bold ${copied ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                    <button onClick={handleCopy} className={`flex items-center gap-2 px-6 py-2 rounded-lg shadow transition-colors font-bold ${copied ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
                     {copied ? <Check size={18} /> : <Copy size={18} />}
                     {copied ? 'コピーしました！' : 'テキストをコピー'}
                     </button>
                 </div>
-                <div className="bg-gray-50 border border-gray-300 p-6 rounded-md whitespace-pre-wrap font-mono text-sm leading-relaxed overflow-auto max-h-[70vh] shadow-inner select-all">
+                <div className="bg-gray-50 border border-gray-300 p-6 rounded-lg whitespace-pre-wrap font-mono text-sm leading-relaxed overflow-auto max-h-[70vh] shadow-inner select-all">
                     {summaryText}
                 </div>
                 </div>
@@ -1367,14 +1679,14 @@
 
     <!-- Service Workerの登録（オフライン動作・アプリインストール用） -->
     <script>
-        if ('serviceWorker' in navigator) {
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js')
                     .then(registration => {
                         console.log('ServiceWorker registration successful');
                     })
                     .catch(err => {
-                        console.log('ServiceWorker registration failed: ', err);
+                        console.log('ServiceWorker registration skipped/failed: ', err);
                     });
             });
         }
