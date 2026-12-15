@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ems-record-cache-v7';
+const CACHE_NAME = 'ems-record-cache-v9';
 
 // キャッシュしておきたいファイルを指定します（成功した防火衣管理と全く同じ最小限に戻しました）
 const urlsToCache = [
