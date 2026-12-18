@@ -1,0 +1,3538 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MORITA 梯子車 3D空間クリアランス＆バスケット誘導シミュレーター（昼夜・全4車種対応）</title>
+  <style>
+    :root {
+      --bg-root: #070b12;
+      --bg-panel: rgba(13, 21, 34, 0.92);
+      --bg-panel-solid: #0e1726;
+      --bg-card: rgba(20, 32, 52, 0.85);
+      --border: rgba(86, 130, 188, 0.28);
+      --border-bright: rgba(56, 189, 248, 0.55);
+      --text-main: #edf4ff;
+      --text-muted: #94a8c4;
+      --fire-red: #ef4444;
+      --morita-red: #dc2626;
+      --rescue-orange: #f97316;
+      --amber: #fbbf24;
+      --ok-green: #22c55e;
+      --cyan: #38bdf8;
+      --purple: #a855f7;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-root);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Fullscreen underlying WebGL Canvas */
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* App UI Shell above WebGL Canvas */
+    #app-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      grid-template-rows: 50px 1fr 196px;
+      pointer-events: none;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(14, 22, 37, 0.97) 0%, rgba(10, 16, 28, 0.94) 100%);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #fff;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      padding: 4px 8px;
+      border-radius: 5px;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .brand-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 9.5px;
+      color: var(--text-muted);
+      display: block;
+      white-space: nowrap;
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(8, 14, 24, 0.78);
+      border: 1px solid var(--border);
+      padding: 3px 5px;
+      border-radius: 7px;
+      flex-shrink: 0;
+    }
+
+    #sel-truck { max-width: 146px; }
+    #sel-scenario { max-width: 162px; }
+    #sel-role { max-width: 142px; }
+
+    @media (max-width: 1500px) {
+      .brand-sub { display: none; }
+      .ctrl-label { font-size: 10px; }
+    }
+
+    .ctrl-label {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+
+    select, button {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      color: var(--text-main);
+      background: #152238;
+      border: 1px solid rgba(100, 145, 205, 0.35);
+      border-radius: 5px;
+      padding: 4px 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    select:hover, button:hover {
+      border-color: var(--cyan);
+      background: #1c2e4a;
+    }
+
+    button.active {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      border-color: #38bdf8;
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+    }
+
+    button.active-amber {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      border-color: #fbbf24;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    button.active-red {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      border-color: #f87171;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    button.btn-primary {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border-color: #4ade80;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    button.btn-primary:hover {
+      filter: brightness(1.1);
+    }
+
+    /* Middle Workspace: Main Viewport + Right 3 Sub-Monitors */
+    .viewport-workspace {
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      gap: 6px;
+      padding: 6px;
+      min-height: 0;
+      pointer-events: none;
+    }
+
+    .main-vp-box {
+      position: relative;
+      border: 1.5px solid rgba(56, 189, 248, 0.42);
+      border-radius: 9px;
+      overflow: hidden;
+      pointer-events: auto;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .sub-vp-column {
+      display: grid;
+      grid-template-rows: 1.18fr 0.91fr 0.91fr;
+      gap: 6px;
+      min-height: 0;
+      pointer-events: auto;
+    }
+
+    .sub-vp-box {
+      position: relative;
+      border: 1.5px solid rgba(100, 145, 205, 0.36);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+
+    .sub-vp-box:hover {
+      border-color: var(--cyan);
+    }
+
+    .sub-vp-box.lcd-monitor-frame {
+      border: 2.5px solid #334155;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.7), 0 4px 12px rgba(0,0,0,0.5);
+    }
+
+    .vp-header {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 5;
+      gap: 6px;
+    }
+
+    .vp-tag {
+      background: rgba(8, 15, 28, 0.84);
+      border: 1px solid rgba(100, 155, 220, 0.4);
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(4px);
+    }
+
+    .vp-tag .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan);
+    }
+
+    .vp-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .vp-actions button {
+      padding: 2px 7px;
+      font-size: 10.5px;
+      background: rgba(12, 20, 35, 0.86);
+    }
+
+    /* 2D Overlay Canvas for 3D Clearance Callouts & LCD Superimpose */
+    .hud-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Radio / Intercom Basket Guidance Floating Banner */
+    .intercom-banner {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      right: 272px;
+      background: rgba(9, 17, 30, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-left: 4px solid var(--cyan);
+      border-radius: 8px;
+      padding: 7px 11px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+
+    .intercom-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #f97316, #c2410c);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+      box-shadow: 0 0 10px rgba(249, 115, 22, 0.4);
+    }
+
+    .intercom-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .intercom-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10.5px;
+      color: #7dd3fc;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .intercom-text {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Clearance Quick Readout Card inside Main VP bottom-right */
+    .clearance-mini-card {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      width: 254px;
+      background: rgba(8, 14, 25, 0.9);
+      border: 1px solid rgba(100, 150, 215, 0.4);
+      border-radius: 8px;
+      padding: 7px 9px;
+      z-index: 6;
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+
+    .cm-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--cyan);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .cm-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      padding: 1.5px 0;
+      font-family: var(--font-mono);
+    }
+
+    .cm-val {
+      font-weight: 800;
+    }
+
+    /* Blind Mode Cover Notice */
+    .blind-badge {
+      position: absolute;
+      top: 40px;
+      left: 10px;
+      background: rgba(185, 28, 28, 0.9);
+      border: 1px solid #fca5a5;
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      z-index: 6;
+      display: none;
+    }
+
+    /* Bottom Operator Console */
+    .bottom-console {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(13, 21, 35, 0.97) 0%, rgba(7, 12, 20, 0.99) 100%);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 270px 1fr 270px 275px;
+      gap: 8px;
+      padding: 7px 10px;
+      align-items: stretch;
+    }
+
+    .console-card {
+      background: rgba(15, 25, 42, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      color: #bae6fd;
+      margin-bottom: 4px;
+    }
+
+    /* Dual Proportional Joysticks */
+    .joy-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .joy-pad {
+      position: relative;
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 50%, #1e293b 0%, #090f1a 78%, #05080f 100%);
+      border: 2px solid #475569;
+      box-shadow: inset 0 4px 14px rgba(0,0,0,0.8), 0 0 0 3px rgba(30, 41, 59, 0.6);
+      flex-shrink: 0;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .joy-pad:active {
+      cursor: grabbing;
+      border-color: var(--cyan);
+    }
+
+    .joy-cross-h, .joy-cross-v {
+      position: absolute;
+      background: rgba(148, 163, 184, 0.22);
+      pointer-events: none;
+    }
+    .joy-cross-h { top: 50%; left: 10%; right: 10%; height: 1px; }
+    .joy-cross-v { left: 50%; top: 10%; bottom: 10%; width: 1px; }
+
+    .joy-axis-lbl {
+      position: absolute;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .joy-axis-lbl.top { top: 4px; left: 50%; transform: translateX(-50%); }
+    .joy-axis-lbl.bot { bottom: 4px; left: 50%; transform: translateX(-50%); }
+    .joy-axis-lbl.lft { left: 5px; top: 50%; transform: translateY(-50%); }
+    .joy-axis-lbl.rgt { right: 5px; top: 50%; transform: translateY(-50%); }
+
+    .joy-knob {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, #f87171, #dc2626 55%, #7f1d1d 100%);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.7);
+      pointer-events: none;
+    }
+
+    .joy-knob.right-stick {
+      background: radial-gradient(circle at 35% 32%, #fbbf24, #d97706 55%, #78350f 100%);
+    }
+
+    .joy-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .kbd-chip {
+      display: inline-block;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 3px;
+      padding: 0 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #e2e8f0;
+    }
+
+    /* Center Telemetry & Safety Switches */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 5px;
+    }
+
+    .tele-cell {
+      background: rgba(8, 13, 23, 0.82);
+      border: 1px solid rgba(71, 105, 155, 0.35);
+      border-radius: 6px;
+      padding: 4px 7px;
+    }
+
+    .tele-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .tele-num {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .switch-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .switch-bar button {
+      flex: 1;
+      min-width: 90px;
+      padding: 5px 6px;
+      font-size: 11px;
+    }
+
+    /* Basket Crew Command Panel (When in Basket Spotter Role or Quick Assist) */
+    .spotter-cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .spotter-cmd-grid button {
+      padding: 5px 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .btn-stop-emg {
+      background: linear-gradient(135deg, #ef4444, #991b1b) !important;
+      border-color: #fca5a5 !important;
+      color: #fff !important;
+      font-weight: 900 !important;
+    }
+
+    /* Evaluation / Score Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 15, 0.78);
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(5px);
+      pointer-events: auto;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: min(620px, 92vw);
+      background: #0f192b;
+      border: 1.5px solid var(--cyan);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 55px rgba(0,0,0,0.8);
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: #fff;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .score-big {
+      font-size: 32px;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      color: #4ade80;
+    }
+
+    .eval-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 12px;
+    }
+
+    .eval-table th, .eval-table td {
+      border-bottom: 1px solid rgba(100, 145, 205, 0.22);
+      padding: 6px 8px;
+      text-align: left;
+    }
+
+    .eval-advice {
+      background: rgba(14, 116, 144, 0.2);
+      border-left: 3px solid var(--cyan);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 1180px) {
+      .viewport-workspace {
+        grid-template-columns: 1fr 290px;
+      }
+      .bottom-console {
+        grid-template-columns: 235px 1fr 235px 225px;
+      }
+      .joy-pad {
+        width: 98px;
+        height: 98px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Single GPU Multi-Viewport WebGL Canvas -->
+  <canvas id="gl-canvas"></canvas>
+
+  <div id="app-shell">
+    <!-- TOP BAR -->
+    <header class="top-bar">
+      <div class="brand-block">
+        <span class="brand-badge">MORITA LADDER 3D</span>
+        <div>
+          <div class="brand-title">梯子車 3Dクリアランス＆誘導シミュレーター</div>
+          <span class="brand-sub">基部操作 × 後部モニター/センサー × バスケット誘導</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="ctrl-group">
+          <span class="ctrl-label">🚒 車種</span>
+          <select id="sel-truck" title="梯子車の種類を選択">
+            <option value="30m_tip">30m級 先端屈折式（MH-II スーパージャイロ・電線/セットバック対応）</option>
+            <option value="40m_straight">40m級 直進はしご車（MH-II スーパージャイロ・中高層主力）</option>
+            <option value="54m_straight">54m級 超高層直進車（MLL 4軸・長尺しなり＆遠距離死角）</option>
+            <option value="25m_sigma">25m級 屈折はしご車（スカイアームΣ / MSC25 ブーム屈折）</option>
+          </select>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">🏢 訓練想定</span>
+          <select id="sel-scenario" title="訓練シナリオを選択">
+            <option value="sc1">想定1：4階ベランダ救出（基本・壁面平行アプローチ）</option>
+            <option value="sc2">想定2：手前電線越え・5階セットバック進入（先端屈折推奨）</option>
+            <option value="sc3">想定3：【夜間】8階ベランダ暗闇救出（投光器・モニター連携）</option>
+            <option value="sc4">想定4：【夜間火災・濃煙】下階炎上・煙死角での7階救出</option>
+            <option value="sc5">想定5：13階（地上39m）超高層ピンポイント架梯（54m級）</option>
+            <option value="sc6">想定6：電線下くぐり3階進入（25m屈折ブーム推奨）</option>
+          </select>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">🌙 環境</span>
+          <button id="btn-env-day" class="active">☀️ 昼</button>
+          <button id="btn-env-dusk">🌇 逆光</button>
+          <button id="btn-env-night">🌙 夜間</button>
+          <button id="btn-env-fire">🔥 夜火災</button>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">👨‍🚒 訓練モード</span>
+          <select id="sel-role">
+            <option value="base_study">① 機関員＋3D空間可視化（感覚習得）</option>
+            <option value="base_blind">② 実戦ブラインド訓練（下視点＋誘導のみ→後で3D検証）</option>
+            <option value="basket_spotter">③ バスケット搭乗隊員モード（誘導指令／先端操作）</option>
+          </select>
+        </div>
+
+        <button id="btn-evaluate" class="btn-primary">✅ 架梯判定</button>
+        <button id="btn-reset">↺ リセット</button>
+        <button id="btn-open-code" class="active" title="HTMLファイルとしてダウンロード保存、または全ソースコードを表示・コピーします">📥 コード/HTML保存</button>
+      </div>
+    </header>
+
+    <!-- MIDDLE VIEWPORTS -->
+    <main class="viewport-workspace">
+      <!-- MAIN LARGE 3D VIEWPORT -->
+      <section id="vp-main" class="main-vp-box">
+        <canvas id="hud-main" class="hud-canvas"></canvas>
+
+        <div class="vp-header">
+          <div class="vp-tag">
+            <span class="dot"></span>
+            <span id="lbl-main-vp">メイン3D空間クリアランス解析ビュー（ドラッグで360°回転／ホイールで拡大縮小）</span>
+          </div>
+          <div class="vp-actions">
+            <button id="btn-cam-side" class="active">📐 真横断面</button>
+            <button id="btn-cam-diag">🎥 斜め俯瞰</button>
+            <button id="btn-cam-basket-close">🔍 先端拡大</button>
+            <button id="btn-cam-base-main">👀 基部見上げ</button>
+            <button id="btn-cam-crew-main">🧺 隊員視点</button>
+            <button id="btn-toggle-laser" class="active">📏 3Dレーザー</button>
+          </div>
+        </div>
+
+        <div id="blind-notice" class="blind-badge">
+          ⚠️ 実戦ブラインド訓練中：実際の車両後部視界・モニター・AI隊員誘導のみで接近し、「✅ 架梯判定・3D検証」で立体軌跡を答え合わせできます
+        </div>
+
+        <!-- Intercom / Basket Crew Voice Guidance Banner -->
+        <div class="intercom-banner">
+          <div class="intercom-avatar">👨‍🚒</div>
+          <div class="intercom-body">
+            <div class="intercom-meta">
+              <span>📻 バスケット〜基部 インターホン通話</span>
+              <span id="intercom-phase" style="color:#fbbf24;">[誘導待機]</span>
+            </div>
+            <div id="intercom-msg" class="intercom-text">「下部よし、アウトリガー水平固定よし。目標ベランダへ架梯開始せよ！」</div>
+          </div>
+          <button id="btn-voice-toggle" class="active" title="AI隊員の音声読み上げ＆センサー警告音 ON/OFF">🔊 音声ON</button>
+        </div>
+
+        <!-- Real-time 3D Gap Summary Card -->
+        <div id="clearance-card" class="clearance-mini-card">
+          <div class="cm-title">
+            <span>📏 建物・障害物3Dクリアランス</span>
+            <span id="cm-dock-badge" style="color:#fbbf24;">接近中</span>
+          </div>
+          <div class="cm-row"><span>目標手すり水平距離:</span><span id="cm-horiz" class="cm-val">-- m</span></div>
+          <div class="cm-row"><span>目標手すり高低差:</span><span id="cm-vert" class="cm-val">-- m</span></div>
+          <div class="cm-row"><span>目標左右ズレ:</span><span id="cm-lat" class="cm-val">-- m</span></div>
+          <div class="cm-row"><span>最近接壁・障害物:</span><span id="cm-min-obs" class="cm-val">-- m</span></div>
+          <div class="cm-row"><span>架空電線クリアランス:</span><span id="cm-wire" class="cm-val">-- m</span></div>
+        </div>
+      </section>
+
+      <!-- RIGHT 3 SIMULTANEOUS SUB-MONITORS -->
+      <aside class="sub-vp-column">
+        <!-- SUB 1: MORITA REAR OPERATOR LCD MONITOR (Camera + Ultrasonic Sensors + Safety Envelope) -->
+        <div id="vp-sub-lcd" class="sub-vp-box lcd-monitor-frame" title="クリックで夜間暗視モード切替">
+          <canvas id="hud-lcd" class="hud-canvas"></canvas>
+          <div class="vp-header">
+            <div class="vp-tag" style="background:rgba(4,12,20,0.88); border-color:#38bdf8;">
+              <span class="dot" style="background:#22c55e;"></span>
+              <span>後部操作盤モニター（先端カメラ＋超音波センサー）</span>
+            </div>
+            <div class="vp-actions">
+              <button id="btn-night-cam" title="夜間高感度・暗視カメラ増感切替">📷 暗視増感</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB 2: REAR TURNTABLE OPERATOR EYE VIEW (LOOKING UP FROM BASE) -->
+        <div id="vp-sub-base" class="sub-vp-box" title="クリックでメイン画面に切替">
+          <canvas id="hud-base" class="hud-canvas"></canvas>
+          <div class="vp-header">
+            <div class="vp-tag">
+              <span class="dot" style="background:#f97316;"></span>
+              <span>車両後部・基部主操作席 機関員見上げ視界</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB 3: BASKET CREW FIRST-PERSON VIEW -->
+        <div id="vp-sub-crew" class="sub-vp-box" title="クリックでメイン画面に切替">
+          <canvas id="hud-crew" class="hud-canvas"></canvas>
+          <div class="vp-header">
+            <div class="vp-tag">
+              <span class="dot" style="background:#fbbf24;"></span>
+              <span>バスケット搭乗隊員 一人称視界（誘導視点）</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- BOTTOM OPERATOR CONSOLE -->
+    <footer class="bottom-console">
+      <!-- LEFT JOYSTICK: ELEVATION & SLEW -->
+      <div class="console-card">
+        <div class="card-header">
+          <span>🕹️ 左操作レバー（起伏・旋回）</span>
+          <button id="btn-invert-y" style="padding:1px 6px; font-size:10px;" title="レバー前後の起仰/倒伏方向を切替">引いて起仰(標準)</button>
+        </div>
+        <div class="joy-wrap">
+          <div id="joy-left" class="joy-pad">
+            <div class="joy-cross-h"></div>
+            <div class="joy-cross-v"></div>
+            <span id="lbl-joy-l-top" class="joy-axis-lbl top">倒伏(下げ)</span>
+            <span id="lbl-joy-l-bot" class="joy-axis-lbl bot">起仰(上げ)</span>
+            <span class="joy-axis-lbl lft">左旋回</span>
+            <span class="joy-axis-lbl rgt">右旋回</span>
+            <div id="knob-left" class="joy-knob"></div>
+          </div>
+          <div class="joy-legend">
+            <div><span class="kbd-chip">W</span> / <span class="kbd-chip">S</span> 起伏（上げ／下げ）</div>
+            <div><span class="kbd-chip">A</span> / <span class="kbd-chip">D</span> 左右旋回</div>
+            <div style="color:#7dd3fc; margin-top:2px;">💡 壁面に水平接近するコツ：<br>「起仰＋縮梯」または「倒伏＋伸梯」を同時に微操作！</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CENTER TELEMETRY & MORITA CONTROL SYSTEMS -->
+      <div class="console-card">
+        <div class="card-header">
+          <span>📊 モリタ ジャイロ制御・姿勢テレメトリ＆夜間照明制御</span>
+          <span id="status-interlock" style="color:#4ade80; font-family:var(--font-mono);">● 安全領域内・通常速度</span>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tele-cell">
+            <span class="tele-lbl">起仰角 (起伏)</span>
+            <span id="val-elev" class="tele-num">42.0°</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-lbl">梯体伸長 / 全長</span>
+            <span id="val-ext" class="tele-num">16.5 m</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-lbl">旋回角 / 先端屈折</span>
+            <span id="val-slew-artic" class="tele-num">0.0° / 0°</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-lbl">先端地上高 / 作業半径</span>
+            <span id="val-hr" class="tele-num">13.2m / 11.5m</span>
+          </div>
+        </div>
+
+        <div class="switch-bar">
+          <button id="btn-turtle" title="微速モード（カメスイッチ）：接近時のレバー感度を30%に絞ります">🐢 微速モード OFF</button>
+          <button id="btn-damping" class="active" title="モリタ制振制御装置：急停止や風による梯体のしなり揺れを自動減衰します">🌊 制振制御 ON</button>
+          <button id="btn-searchlight" class="active-amber" title="バスケット投光器＆基部サーチライト点灯（夜間に必須）">🔦 投光器 ON</button>
+          <button id="btn-interlock-ovr" title="超音波接近自動停止（0.28m未満）の有効/一時解除">🛡️ 接近自動停止 ON</button>
+          <button id="btn-assist-line" title="コンピュータ直線アプローチ補助（壁面に対して水平進退する複合動作を自動アシスト）">📐 水平連動補助 OFF</button>
+        </div>
+      </div>
+
+      <!-- RIGHT JOYSTICK: EXTENSION & TIP ARTICULATION -->
+      <div class="console-card">
+        <div class="card-header">
+          <span>🕹️ 右操作レバー（伸縮・先端/第2ブーム屈折）</span>
+          <span id="lbl-artic-cap" style="font-size:10px; color:#fbbf24;">屈折軸 有効</span>
+        </div>
+        <div class="joy-wrap">
+          <div id="joy-right" class="joy-pad">
+            <div class="joy-cross-h"></div>
+            <div class="joy-cross-v"></div>
+            <span class="joy-axis-lbl top">伸梯(伸ばす)</span>
+            <span class="joy-axis-lbl bot">縮梯(縮める)</span>
+            <span class="joy-axis-lbl lft">屈折戻し</span>
+            <span class="joy-axis-lbl rgt">屈折下げ</span>
+            <div id="knob-right" class="joy-knob right-stick"></div>
+          </div>
+          <div class="joy-legend">
+            <div><span class="kbd-chip">↑</span> / <span class="kbd-chip">↓</span> 伸梯／縮梯</div>
+            <div><span class="kbd-chip">←</span> / <span class="kbd-chip">→</span> 先端・ブーム屈折</div>
+            <div><span class="kbd-chip">Space</span> 緊急全軸停止</div>
+            <div style="color:#fbbf24;">🎮 USBゲームパッド2本スティック自動対応</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BASKET SPOTTER INDUCTION COMMANDS -->
+      <div class="console-card">
+        <div class="card-header">
+          <span>📣 バスケット隊員 口頭誘導コマンド</span>
+          <span style="font-size:10px; color:#94a8c4;">AI機関員へ指示</span>
+        </div>
+        <div class="spotter-cmd-grid">
+          <button data-cmd="up">⬆️ 起仰 +30cm</button>
+          <button data-cmd="fwd1">⏫ 直進 1.0m</button>
+          <button data-cmd="fwd03">🔼 微速 +25cm</button>
+          <button data-cmd="left">⬅️ 左へ 30cm</button>
+          <button data-cmd="stop" class="btn-stop-emg">✋ 停止！よし</button>
+          <button data-cmd="right">➡️ 右へ 30cm</button>
+          <button data-cmd="down">⬇️ 倒伏 -30cm</button>
+          <button data-cmd="back">🔽 後退 -50cm</button>
+          <button data-cmd="artic">⤵️ 先端屈折+10°</button>
+        </div>
+        <div style="font-size:10px; color:var(--text-muted); margin-top:3px;">
+          ※搭乗隊員モードだけでなく、機関員モードでも「理想の複合アプローチ軌道」のお手本確認に使えます。
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- EVALUATION / 3D DEBRIEF MODAL -->
+  <div id="eval-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>📋 架梯精度・3D空間クリアランス評価レポート</span>
+        <span id="eval-score" class="score-big">94 点</span>
+      </div>
+      <div id="eval-rank" style="font-size:13px; font-weight:800; color:#38bdf8; margin-bottom:8px;">評価ランク：S（極めて安全かつ迅速なピンポイント架梯）</div>
+
+      <table class="eval-table">
+        <thead>
+          <tr><th>評価項目</th><th>実測値</th><th>安全基準・理想値</th><th>判定</th></tr>
+        </thead>
+        <tbody id="eval-tbody"></tbody>
+      </table>
+
+      <div id="eval-advice" class="eval-advice"></div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button id="btn-eval-inspect" class="active">🔍 3D空間軌跡を真横から確認する</button>
+        <button id="btn-eval-retry" class="btn-primary">↺ もう一度アプローチ訓練</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SOURCE CODE & HTML DOWNLOAD MODAL -->
+  <div id="code-modal" class="modal-backdrop">
+    <div class="modal-box" style="width:min(780px, 94vw);">
+      <div class="modal-title">
+        <span>📥 HTMLファイル保存 ＆ 全ソースコード表（完全オフライン単体動作）</span>
+        <button id="btn-code-close" style="padding:4px 10px;">✕ 閉じる</button>
+      </div>
+      <div style="font-size:12px; color:#cbd5e1; margin-bottom:10px; line-height:1.5;">
+        下のボタンから<strong>1クリックで <code>.html</code> ファイルとしてダウンロード</strong>するか、全文コピーして職場のPCの「メモ帳」等に貼り付け、拡張子を <code>.html</code> にして保存するだけでインターネット接続なしで動作します。
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <button id="btn-dl-html" class="btn-primary" style="padding:7px 14px; font-size:12.5px;">💾 HTMLファイルをダウンロード (.html)</button>
+        <button id="btn-copy-code" class="active" style="padding:7px 14px; font-size:12.5px;">📋 全HTMLコードをワンクリックコピー</button>
+        <span id="lbl-code-status" style="align-self:center; font-size:11.5px; color:#4ade80; font-weight:800;"></span>
+      </div>
+      <textarea id="code-textarea" readonly spellcheck="false" style="width:100%; height:320px; background:#070d17; color:#bae6fd; border:1px solid #334155; border-radius:7px; padding:10px; font-family:var(--font-mono); font-size:11px; line-height:1.45; resize:vertical; user-select:text; -webkit-user-select:text;"></textarea>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* =========================================================================
+     * 1. LINEAR ALGEBRA & 3D PROJECTION UTILITIES (Zero External Dependencies)
+     * ========================================================================= */
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    function mat4Identity() {
+      const m = new Float32Array(16);
+      m[0] = 1; m[5] = 1; m[10] = 1; m[15] = 1;
+      return m;
+    }
+
+    function mat4Multiply(out, a, b) {
+      const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+      const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+      const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+      const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+      let b0, b1, b2, b3;
+      b0 = b[0]; b1 = b[1]; b2 = b[2]; b3 = b[3];
+      out[0] = b0*a00 + b1*a10 + b2*a20 + b3*a30;
+      out[1] = b0*a01 + b1*a11 + b2*a21 + b3*a31;
+      out[2] = b0*a02 + b1*a12 + b2*a22 + b3*a32;
+      out[3] = b0*a03 + b1*a13 + b2*a23 + b3*a33;
+      b0 = b[4]; b1 = b[5]; b2 = b[6]; b3 = b[7];
+      out[4] = b0*a00 + b1*a10 + b2*a20 + b3*a30;
+      out[5] = b0*a01 + b1*a11 + b2*a21 + b3*a31;
+      out[6] = b0*a02 + b1*a12 + b2*a22 + b3*a32;
+      out[7] = b0*a03 + b1*a13 + b2*a23 + b3*a33;
+      b0 = b[8]; b1 = b[9]; b2 = b[10]; b3 = b[11];
+      out[8] = b0*a00 + b1*a10 + b2*a20 + b3*a30;
+      out[9] = b0*a01 + b1*a11 + b2*a21 + b3*a31;
+      out[10] = b0*a02 + b1*a12 + b2*a22 + b3*a32;
+      out[11] = b0*a03 + b1*a13 + b2*a23 + b3*a33;
+      b0 = b[12]; b1 = b[13]; b2 = b[14]; b3 = b[15];
+      out[12] = b0*a00 + b1*a10 + b2*a20 + b3*a30;
+      out[13] = b0*a01 + b1*a11 + b2*a21 + b3*a31;
+      out[14] = b0*a02 + b1*a12 + b2*a22 + b3*a32;
+      out[15] = b0*a03 + b1*a13 + b2*a23 + b3*a33;
+      return out;
+    }
+
+    function mat4Perspective(out, fovyRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovyRad / 2);
+      out.fill(0);
+      out[0] = f / aspect;
+      out[5] = f;
+      out[10] = (far + near) / (near - far);
+      out[11] = -1;
+      out[14] = (2 * far * near) / (near - far);
+      return out;
+    }
+
+    function mat4LookAt(out, eye, center, up) {
+      let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+      let len = Math.hypot(zx, zy, zz);
+      if (len < 1e-6) { zz = 1; len = 1; }
+      zx /= len; zy /= len; zz /= len;
+      let xx = up[1]*zz - up[2]*zy;
+      let xy = up[2]*zx - up[0]*zz;
+      let xz = up[0]*zy - up[1]*zx;
+      len = Math.hypot(xx, xy, xz);
+      if (len < 1e-6) { xx = 1; len = 1; }
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+      out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+      out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+      out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+      out[12] = -(xx*eye[0] + xy*eye[1] + xz*eye[2]);
+      out[13] = -(yx*eye[0] + yy*eye[1] + yz*eye[2]);
+      out[14] = -(zx*eye[0] + zy*eye[1] + zz*eye[2]);
+      out[15] = 1;
+      return out;
+    }
+
+    function mat4FromBasis(out, right, up, back, pos, sx = 1, sy = 1, sz = 1) {
+      out[0] = right[0]*sx; out[1] = right[1]*sx; out[2] = right[2]*sx; out[3] = 0;
+      out[4] = up[0]*sy;    out[5] = up[1]*sy;    out[6] = up[2]*sy;    out[7] = 0;
+      out[8] = back[0]*sz;  out[9] = back[1]*sz;  out[10] = back[2]*sz; out[11] = 0;
+      out[12] = pos[0];     out[13] = pos[1];     out[14] = pos[2];     out[15] = 1;
+      return out;
+    }
+
+    function projectWorldToViewport(pt, vpMat, width, height) {
+      const x = pt[0], y = pt[1], z = pt[2];
+      const cx = vpMat[0]*x + vpMat[4]*y + vpMat[8]*z + vpMat[12];
+      const cy = vpMat[1]*x + vpMat[5]*y + vpMat[9]*z + vpMat[13];
+      const cw = vpMat[3]*x + vpMat[7]*y + vpMat[11]*z + vpMat[15];
+      if (cw <= 0.08) return null;
+      const ndcX = cx / cw;
+      const ndcY = cy / cw;
+      return {
+        x: (ndcX * 0.5 + 0.5) * width,
+        y: (-ndcY * 0.5 + 0.5) * height,
+        inBounds: ndcX >= -1.15 && ndcX <= 1.15 && ndcY >= -1.15 && ndcY <= 1.15
+      };
+    }
+
+    /* =========================================================================
+     * 2. MORITA LADDER TRUCK SPECIFICATIONS & SCENARIO DEFINITIONS
+     * ========================================================================= */
+    const TRUCK_SPECS = {
+      '30m_tip': {
+        name: '30m級 先端屈折式スーパージャイロラダー (MH-II)',
+        shortName: '30m先端屈折 (MH-II)',
+        kind: 'tip_artic',
+        minExt: 6.2, maxExt: 26.3,
+        tipLen: 4.2,
+        minArtic: -75, maxArtic: 0,
+        minElev: -8, maxElev: 76,
+        maxRadius: 17.5,
+        stages: 4,
+        chassisLen: 10.7,
+        flexFactor: 0.75,
+        speedScale: 1.0
+      },
+      '40m_straight': {
+        name: '40m級 直進スーパージャイロラダー (MH-II)',
+        shortName: '40m直進 (MH-II)',
+        kind: 'straight',
+        minExt: 9.5, maxExt: 40.2,
+        tipLen: 0,
+        minArtic: 0, maxArtic: 0,
+        minElev: -8, maxElev: 76,
+        maxRadius: 21.0,
+        stages: 5,
+        chassisLen: 11.3,
+        flexFactor: 1.1,
+        speedScale: 0.92
+      },
+      '54m_straight': {
+        name: '54m級 超高層スーパージャイロラダー (MLL 4軸)',
+        shortName: '54m超高層直進 (MLL)',
+        kind: 'straight',
+        minExt: 10.6, maxExt: 54.5,
+        tipLen: 0,
+        minArtic: 0, maxArtic: 0,
+        minElev: -5, maxElev: 80,
+        maxRadius: 23.5,
+        stages: 7,
+        chassisLen: 11.9,
+        flexFactor: 1.75,
+        speedScale: 0.80
+      },
+      '25m_sigma': {
+        name: '25m級 屈折はしご付消防ポンプ車 (スカイアームΣ / MSC25)',
+        shortName: '25m屈折ブーム (MSC25)',
+        kind: 'sigma_boom',
+        minExt: 6.4, maxExt: 16.8,
+        tipLen: 7.4,
+        minArtic: -125, maxArtic: 0,
+        minElev: 2, maxElev: 78,
+        maxRadius: 17.0,
+        stages: 2,
+        chassisLen: 8.9,
+        flexFactor: 0.65,
+        speedScale: 1.05
+      }
+    };
+
+    const SCENARIOS = {
+      sc1: {
+        title: '想定1：4階ベランダ救出（基本・壁面平行アプローチ）',
+        recTruck: '30m_tip',
+        env: 'day',
+        floors: 8,
+        buildingZ: -14.2,
+        targetFloor: 4,
+        targetBayX: 0.0,
+        hasWires: false,
+        setbackFromFloor: 99,
+        fireFloor: 0,
+        windSpeed: 1.2,
+        initElev: 52,
+        initExt: 8.4,
+        initSlew: -9,
+        initArtic: -10
+      },
+      sc2: {
+        title: '想定2：手前電線越え・5階セットバック進入',
+        recTruck: '30m_tip',
+        env: 'day',
+        floors: 9,
+        buildingZ: -14.8,
+        targetFloor: 5,
+        targetBayX: 3.2,
+        hasWires: true,
+        wireZ: -6.0,
+        wireLowY: 5.8,
+        wireHighY: 7.4,
+        setbackFromFloor: 5,
+        fireFloor: 0,
+        windSpeed: 1.8,
+        initElev: 62,
+        initExt: 13.4,
+        initSlew: 6,
+        initArtic: -22
+      },
+      sc3: {
+        title: '想定3：【夜間】8階ベランダ暗闇救出（投光器・モニター連携）',
+        recTruck: '40m_straight',
+        env: 'night',
+        floors: 11,
+        buildingZ: -15.8,
+        targetFloor: 8,
+        targetBayX: -3.2,
+        hasWires: true,
+        wireZ: -6.0,
+        wireLowY: 5.8,
+        wireHighY: 7.4,
+        setbackFromFloor: 99,
+        fireFloor: 0,
+        windSpeed: 2.2,
+        initElev: 68,
+        initExt: 23.6,
+        initSlew: -6,
+        initArtic: 0
+      },
+      sc4: {
+        title: '想定4：【夜間火災・濃煙】下階炎上・煙死角での7階救出',
+        recTruck: '30m_tip',
+        env: 'fire',
+        floors: 10,
+        buildingZ: -14.6,
+        targetFloor: 7,
+        targetBayX: 0.0,
+        hasWires: true,
+        wireZ: -5.8,
+        wireLowY: 5.8,
+        wireHighY: 7.4,
+        setbackFromFloor: 99,
+        fireFloor: 5,
+        windSpeed: 5.0,
+        initElev: 70,
+        initExt: 16.8,
+        initSlew: 7,
+        initArtic: -16
+      },
+      sc5: {
+        title: '想定5：13階（地上39m）超高層ピンポイント架梯',
+        recTruck: '54m_straight',
+        env: 'night',
+        floors: 15,
+        buildingZ: -17.2,
+        targetFloor: 13,
+        targetBayX: 3.2,
+        hasWires: false,
+        setbackFromFloor: 99,
+        fireFloor: 0,
+        windSpeed: 3.6,
+        initElev: 74,
+        initExt: 39.5,
+        initSlew: 5,
+        initArtic: 0
+      },
+      sc6: {
+        title: '想定6：電線下くぐり・狭隘街路3階進入（25m屈折ブーム）',
+        recTruck: '25m_sigma',
+        env: 'day',
+        floors: 7,
+        buildingZ: -15.8,
+        targetFloor: 3,
+        targetBayX: 0.0,
+        hasWires: true,
+        wireZ: -6.2,
+        wireLowY: 7.5,
+        wireHighY: 9.1,
+        setbackFromFloor: 99,
+        fireFloor: 0,
+        windSpeed: 1.5,
+        initElev: 36,
+        initExt: 6.8,
+        initSlew: -7,
+        initArtic: -22
+      }
+    };
+
+    /* =========================================================================
+     * 3. SIMULATOR STATE
+     * ========================================================================= */
+    const state = {
+      truckKey: '30m_tip',
+      scenarioKey: 'sc1',
+      env: 'day',             // 'day' | 'dusk' | 'night' | 'fire'
+      role: 'base_study',     // 'base_study' | 'base_blind' | 'basket_spotter'
+      mainCamMode: 'side',    // 'side' | 'diag' | 'basket_close' | 'base' | 'crew'
+      showLaserAndTrail: true,
+      invertLeftY: false,     // false = pull down to raise (standard lever feel)
+      turtleMode: false,
+      dampingOn: true,
+      searchlightOn: true,
+      interlockOn: true,
+      linearAssistOn: false,
+      nightCamGain: false,
+      audioOn: true,
+
+      // Orbit camera parameters for Main 3D Analysis View
+      orbitYaw: -82 * DEG2RAD, // -90 deg = pure side cross-section view looking from -X toward +X!
+      orbitPitch: 12 * DEG2RAD,
+      orbitDist: 27.0,
+      orbitTarget: [0, 10.5, -7.2],
+
+      // Kinematic Degrees of Freedom
+      elevDeg: 44.0,
+      extLen: 13.0,
+      slewDeg: -14.0,
+      articDeg: 0.0,
+
+      // Smooth Hydraulic Velocities (Soft-Start / Soft-Stop)
+      velElev: 0,
+      velExt: 0,
+      velSlew: 0,
+      velArtic: 0,
+
+      // Dynamic Deflection / Sway (Spring-Damper)
+      swayElevDeg: 0,
+      swayElevVel: 0,
+      swaySlewDeg: 0,
+      swaySlewVel: 0,
+
+      // Joystick Inputs [-1..+1]
+      joyLX: 0, joyLY: 0,
+      joyRX: 0, joyRY: 0,
+      kbdLX: 0, kbdLY: 0,
+      kbdRX: 0, kbdRY: 0,
+
+      // AI Base Operator Target Command (for Basket Spotter Commands)
+      cmdTimer: 0,
+      cmdVec: { dUp: 0, dFwd: 0, dRight: 0, dArtic: 0 },
+
+      // Derived 3D Positions & Sensors (updated every frame)
+      pivotPos: [0, 1.48, 0],
+      kneePos: [0, 8, -6],
+      tipPos: [0, 10, -8],
+      basketPos: [0, 10, -8.7],
+      basketFrontPos: [0, 10.2, -9.25],
+      targetHandrailPos: [0, 11.0, -12.9], // Ideal handrail top center
+      dockIdealPos: [0, 11.15, -12.62],     // Ideal basket front position (28cm in front, 15cm above handrail)
+
+      // Clearance telemetry (meters)
+      horizGap: 4.0,       // + means in front of handrail, <0 means overshot/collided
+      vertOffset: -1.0,    // + means above handrail top
+      latOffset: 0.0,      // + means right of target center
+      minWallDist: 5.0,
+      minWireDist: 99.0,
+      cabLockActive: false,
+      radiusLimitRatio: 0.5,
+      interlockStop: false,
+      interlockSlow: false,
+
+      // 4-Direction Ultrasonic Sensors on Basket (meters)
+      sensorFront: 5.0,
+      sensorLeft: 5.0,
+      sensorRight: 5.0,
+      sensorBottom: 5.0,
+
+      // Trajectory history & Scoring stats
+      trail: [],
+      trailSampleAcc: 0,
+      startTime: performance.now(),
+      minRecordedClearance: 99.0,
+      collisionCount: 0,
+      maxSwayRecorded: 0,
+
+      // Smoke particles for Night-Fire scenario
+      smokePuffs: [],
+      simTime: 0,
+
+      // AI Intercom Guidance State
+      lastSpokenCode: '',
+      lastSpeakTime: 0
+    };
+
+    // Initialize smoke particles
+    for (let i = 0; i < 28; i++) {
+      state.smokePuffs.push({
+        phase: i / 28,
+        seedX: (Math.random() - 0.5) * 2.6,
+        seedZ: Math.random() * 2.2
+      });
+    }
+
+    /* =========================================================================
+     * 4. WEB AUDIO SYNTHESIZER & SPEECH SYNTHESIS (Buzzer, Hydraulics, Radio)
+     * ========================================================================= */
+    let audioCtx = null;
+    let beepTimer = 0;
+
+    function ensureAudio() {
+      if (!state.audioOn) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, durSec, type = 'sine', vol = 0.07) {
+      if (!state.audioOn) return;
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(vol, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + durSec);
+    }
+
+    function speakIntercom(text, phaseLabel, force = false) {
+      document.getElementById('intercom-msg').textContent = '「' + text + '」';
+      if (phaseLabel) {
+        document.getElementById('intercom-phase').textContent = '[' + phaseLabel + ']';
+      }
+      const now = performance.now();
+      if (!force && now - state.lastSpeakTime < 2700) return;
+      state.lastSpeakTime = now;
+
+      // Subtle radio PTT chirp
+      playTone(1350, 0.045, 'sine', 0.04);
+
+      if (!state.audioOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const ut = new SpeechSynthesisUtterance(text);
+        ut.lang = 'ja-JP';
+        ut.rate = 1.18;
+        ut.pitch = 0.98;
+        ut.volume = 0.9;
+        window.speechSynthesis.speak(ut);
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+     * 5. WEBGL 3D ENGINE WITH NIGHT SPOTLIGHTS, BEACONS & MULTI-VIEWPORT
+     * ========================================================================= */
+    const glCanvas = document.getElementById('gl-canvas');
+    const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, stencil: false });
+
+    const VS_SOLID = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        // Transform normal assuming orthogonal basis + scale
+        vec3 nX = normalize(uModel[0].xyz);
+        vec3 nY = normalize(uModel[1].xyz);
+        vec3 nZ = normalize(uModel[2].xyz);
+        vNormal = normalize(nX * aNorm.x + nY * aNorm.y + nZ * aNorm.z);
+        gl_Position = uVP * wp;
+      }
+    `;
+
+    const FS_SOLID = `
+      precision mediump float;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      uniform vec4 uColor;
+      uniform float uEmissive;
+
+      uniform vec3 uAmbient;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+
+      // Basket Searchlight Cone
+      uniform float uSpotOn;
+      uniform vec3 uSpotPos;
+      uniform vec3 uSpotDir;
+
+      // Base Turntable Worklight Cone
+      uniform vec3 uBaseSpotPos;
+      uniform vec3 uBaseSpotDir;
+
+      // Red Emergency Beacon + Fire Glow
+      uniform vec3 uBeaconPos;
+      uniform float uBeaconPower;
+      uniform vec3 uFirePos;
+      uniform float uFirePower;
+
+      // Fog & Night Vision Camera Mode
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform vec3 uCamPos;
+      uniform float uNightVision;
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 base = uColor.rgb;
+
+        // Ambient + Directional Sun/Moon
+        float diff = max(dot(N, uSunDir), 0.0);
+        float hemi = 0.5 + 0.5 * N.y;
+        vec3 light = uAmbient * mix(0.65, 1.15, hemi) + uSunColor * diff;
+
+        // Basket Twin LED Searchlight (with smooth close-range auto-exposure)
+        if (uSpotOn > 0.5) {
+          vec3 toFrag = vWorldPos - uSpotPos;
+          float dist = length(toFrag);
+          vec3 L = toFrag / max(dist, 0.001);
+          float cosAng = dot(L, uSpotDir);
+          float cone = smoothstep(0.76, 0.955, cosAng);
+          float atten = 1.0 / (1.8 + 0.045 * dist + 0.0032 * dist * dist);
+          float ndl = max(dot(N, -L), 0.18);
+          light += vec3(1.45, 1.40, 1.28) * (cone * atten * ndl * 2.4);
+
+          // Base Turntable Upward Worklight
+          vec3 toFragB = vWorldPos - uBaseSpotPos;
+          float distB = length(toFragB);
+          vec3 LB = toFragB / max(distB, 0.001);
+          float coneB = smoothstep(0.80, 0.96, dot(LB, uBaseSpotDir));
+          float attenB = 1.0 / (1.0 + 0.03 * distB + 0.003 * distB * distB);
+          light += vec3(0.95, 1.05, 1.25) * (coneB * attenB * max(dot(N, -LB), 0.15) * 1.6);
+        }
+
+        // Red Rotating Emergency Beacon Light
+        if (uBeaconPower > 0.01) {
+          vec3 dB = uBeaconPos - vWorldPos;
+          float distR = length(dB);
+          float attR = uBeaconPower / (1.0 + 0.12 * distR * distR);
+          light += vec3(1.6, 0.08, 0.08) * attR * max(dot(N, dB / max(distR, 0.01)), 0.25);
+        }
+
+        // Fire Floor Orange Flickering Illumination
+        if (uFirePower > 0.01) {
+          vec3 dF = uFirePos - vWorldPos;
+          float distF = length(dF);
+          float attF = uFirePower / (1.0 + 0.035 * distF * distF);
+          light += vec3(2.0, 0.72, 0.15) * attF * max(dot(N, dF / max(distF, 0.01)), 0.3);
+        }
+
+        vec3 col = base * light + base * uEmissive;
+
+        // Night High-Gain Camera Boost with Auto-Gain Compression (prevents whiteout close to wall)
+        if (uNightVision > 0.5) {
+          vec3 comp = col / (vec3(0.45) + col);
+          float lum = dot(comp, vec3(0.299, 0.587, 0.114));
+          col = mix(comp * 1.25, vec3(0.18, 0.95, 0.42) * (0.12 + lum * 1.15), 0.65);
+        } else {
+          col = col / (vec3(1.0) + col * 0.22);
+        }
+
+        // Atmospheric / Night Distance Fog
+        float camDist = length(vWorldPos - uCamPos);
+        float fogF = 1.0 - exp(-uFogDensity * camDist * camDist);
+        col = mix(col, uFogColor, clamp(fogF, 0.0, 0.92));
+
+        gl_FragColor = vec4(col, uColor.a);
+      }
+    `;
+
+    const VS_LINE = `
+      attribute vec3 aPos;
+      attribute vec4 aCol;
+      uniform mat4 uVP;
+      varying vec4 vCol;
+      void main() {
+        vCol = aCol;
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `;
+
+    const FS_LINE = `
+      precision mediump float;
+      varying vec4 vCol;
+      void main() {
+        gl_FragColor = vCol;
+      }
+    `;
+
+    function compileShader(src, type) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(vsSrc, gl.VERTEX_SHADER));
+      gl.attachShader(p, compileShader(fsSrc, gl.FRAGMENT_SHADER));
+      gl.linkProgram(p);
+      return p;
+    }
+
+    const progSolid = createProgram(VS_SOLID, FS_SOLID);
+    const uSolid = {
+      aPos: gl.getAttribLocation(progSolid, 'aPos'),
+      aNorm: gl.getAttribLocation(progSolid, 'aNorm'),
+      uVP: gl.getUniformLocation(progSolid, 'uVP'),
+      uModel: gl.getUniformLocation(progSolid, 'uModel'),
+      uColor: gl.getUniformLocation(progSolid, 'uColor'),
+      uEmissive: gl.getUniformLocation(progSolid, 'uEmissive'),
+      uAmbient: gl.getUniformLocation(progSolid, 'uAmbient'),
+      uSunDir: gl.getUniformLocation(progSolid, 'uSunDir'),
+      uSunColor: gl.getUniformLocation(progSolid, 'uSunColor'),
+      uSpotOn: gl.getUniformLocation(progSolid, 'uSpotOn'),
+      uSpotPos: gl.getUniformLocation(progSolid, 'uSpotPos'),
+      uSpotDir: gl.getUniformLocation(progSolid, 'uSpotDir'),
+      uBaseSpotPos: gl.getUniformLocation(progSolid, 'uBaseSpotPos'),
+      uBaseSpotDir: gl.getUniformLocation(progSolid, 'uBaseSpotDir'),
+      uBeaconPos: gl.getUniformLocation(progSolid, 'uBeaconPos'),
+      uBeaconPower: gl.getUniformLocation(progSolid, 'uBeaconPower'),
+      uFirePos: gl.getUniformLocation(progSolid, 'uFirePos'),
+      uFirePower: gl.getUniformLocation(progSolid, 'uFirePower'),
+      uFogColor: gl.getUniformLocation(progSolid, 'uFogColor'),
+      uFogDensity: gl.getUniformLocation(progSolid, 'uFogDensity'),
+      uCamPos: gl.getUniformLocation(progSolid, 'uCamPos'),
+      uNightVision: gl.getUniformLocation(progSolid, 'uNightVision')
+    };
+
+    const progLine = createProgram(VS_LINE, FS_LINE);
+    const uLine = {
+      aPos: gl.getAttribLocation(progLine, 'aPos'),
+      aCol: gl.getAttribLocation(progLine, 'aCol'),
+      uVP: gl.getUniformLocation(progLine, 'uVP')
+    };
+
+    // Build Unit Cube VBO [-0.5..+0.5]^3 with normals
+    function createUnitCubeBuffer() {
+      const faces = [
+        { n: [ 0, 0, 1], v: [[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]] },
+        { n: [ 0, 0,-1], v: [[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]] },
+        { n: [ 0, 1, 0], v: [[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]] },
+        { n: [ 0,-1, 0], v: [[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]] },
+        { n: [ 1, 0, 0], v: [[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]] },
+        { n: [-1, 0, 0], v: [[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]] }
+      ];
+      const data = [];
+      for (const f of faces) {
+        const idx = [0, 1, 2, 0, 2, 3];
+        for (const i of idx) {
+          data.push(f.v[i][0], f.v[i][1], f.v[i][2], f.n[0], f.n[1], f.n[2]);
+        }
+      }
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      return { buf, count: 36 };
+    }
+
+    // Build Unit Cylinder along Y [-0.5..+0.5], radius 0.5
+    function createUnitCylinderBuffer(segs = 14) {
+      const data = [];
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0) * 0.5, s0 = Math.sin(a0) * 0.5;
+        const c1 = Math.cos(a1) * 0.5, s1 = Math.sin(a1) * 0.5;
+        const nx0 = Math.cos(a0), nz0 = Math.sin(a0);
+        const nx1 = Math.cos(a1), nz1 = Math.sin(a1);
+        // Side quad
+        data.push(c0,-0.5,s0, nx0,0,nz0,  c1,-0.5,s1, nx1,0,nz1,  c1,0.5,s1, nx1,0,nz1);
+        data.push(c0,-0.5,s0, nx0,0,nz0,  c1,0.5,s1, nx1,0,nz1,   c0,0.5,s0, nx0,0,nz0);
+        // Top cap
+        data.push(0,0.5,0, 0,1,0,  c1,0.5,s1, 0,1,0,  c0,0.5,s0, 0,1,0);
+        // Bottom cap
+        data.push(0,-0.5,0, 0,-1,0,  c0,-0.5,s0, 0,-1,0,  c1,-0.5,s1, 0,-1,0);
+      }
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      return { buf, count: segs * 12 };
+    }
+
+    const cubeGeo = createUnitCubeBuffer();
+    const cylGeo = createUnitCylinderBuffer(14);
+    const lineBuf = gl.createBuffer();
+    const scratchMat = mat4Identity();
+
+    const AXIS_X = [1, 0, 0], AXIS_Y = [0, 1, 0], AXIS_Z = [0, 0, 1];
+
+    function bindGeo(geo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, geo.buf);
+      gl.enableVertexAttribArray(uSolid.aPos);
+      gl.vertexAttribPointer(uSolid.aPos, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(uSolid.aNorm);
+      gl.vertexAttribPointer(uSolid.aNorm, 3, gl.FLOAT, false, 24, 12);
+    }
+
+    function drawBoxWorld(cx, cy, cz, sx, sy, sz, rgb, alpha = 1.0, emissive = 0.0) {
+      mat4FromBasis(scratchMat, AXIS_X, AXIS_Y, AXIS_Z, [cx, cy, cz], sx, sy, sz);
+      gl.uniformMatrix4fv(uSolid.uModel, false, scratchMat);
+      gl.uniform4f(uSolid.uColor, rgb[0], rgb[1], rgb[2], alpha);
+      gl.uniform1f(uSolid.uEmissive, emissive);
+      gl.drawArrays(gl.TRIANGLES, 0, cubeGeo.count);
+    }
+
+    function drawOrientedGeo(geo, right, up, back, pos, sx, sy, sz, rgb, alpha = 1.0, emissive = 0.0) {
+      mat4FromBasis(scratchMat, right, up, back, pos, sx, sy, sz);
+      gl.uniformMatrix4fv(uSolid.uModel, false, scratchMat);
+      gl.uniform4f(uSolid.uColor, rgb[0], rgb[1], rgb[2], alpha);
+      gl.uniform1f(uSolid.uEmissive, emissive);
+      gl.drawArrays(gl.TRIANGLES, 0, geo.count);
+    }
+
+    // Helper: Offset a 3D base point along local basis vectors
+    function localPt(origin, right, up, fwd, lx, ly, lz) {
+      return [
+        origin[0] + right[0]*lx + up[0]*ly + fwd[0]*lz,
+        origin[1] + right[1]*lx + up[1]*ly + fwd[1]*lz,
+        origin[2] + right[2]*lx + up[2]*ly + fwd[2]*lz
+      ];
+    }
+
+    /* =========================================================================
+     * 6. KINEMATICS, OBSTACLE CLEARANCE & PHYSICS ENGINE
+     * ========================================================================= */
+    function getScenario() {
+      return SCENARIOS[state.scenarioKey];
+    }
+
+    function getSpec() {
+      return TRUCK_SPECS[state.truckKey];
+    }
+
+    function getBuildingWallZAtHeight(sc, y) {
+      const floorIdx = Math.floor(y / 3.3) + 1;
+      const setback = floorIdx >= sc.setbackFromFloor ? -1.8 : 0.0;
+      return sc.buildingZ + setback;
+    }
+
+    function getBalconyFrontZAtFloor(sc, floorNum) {
+      const setback = floorNum >= sc.setbackFromFloor ? -1.8 : 0.0;
+      return sc.buildingZ + setback + 1.32;
+    }
+
+    function updateKinematicsAndSensors(dt) {
+      const spec = getSpec();
+      const sc = getScenario();
+      state.simTime += dt;
+
+      // 1. Read USB Gamepad if connected
+      let gpLX = 0, gpLY = 0, gpRX = 0, gpRY = 0;
+      if (navigator.getGamepads) {
+        const pads = navigator.getGamepads();
+        for (let i = 0; i < pads.length; i++) {
+          const p = pads[i];
+          if (p && p.connected && p.axes.length >= 4) {
+            const dz = (v) => (Math.abs(v) > 0.12 ? v : 0);
+            gpLX = dz(p.axes[0]);
+            gpLY = dz(p.axes[1]);
+            gpRX = dz(p.axes[2]);
+            gpRY = dz(p.axes[3]);
+            break;
+          }
+        }
+      }
+
+      // Combine On-Screen Joystick + Keyboard + Gamepad
+      let inSlew = clamp(state.joyLX + state.kbdLX + gpLX, -1, 1);
+      const rawJoyLY = clamp(state.joyLY + gpLY, -1, 1);
+      // Standard lever: pull back (+Y on pad) = Raise (+elev), push forward (-Y) = Lower (-elev)
+      let inElev = clamp((state.invertLeftY ? -rawJoyLY : rawJoyLY) + state.kbdLY, -1, 1);
+      let inExt  = clamp(-state.joyRY + state.kbdRY - gpRY, -1, 1); // Top of right pad = Extend (+1)
+      let inArtic = clamp(state.joyRX + state.kbdRX + gpRX, -1, 1); // Right of right pad = Bend down (-articDeg)
+
+      // 2. Basket Spotter Voice Command Assist (AI Base Operator executing verbal command)
+      if (state.cmdTimer > 0) {
+        state.cmdTimer = Math.max(0, state.cmdTimer - dt);
+        const eRad = state.elevDeg * DEG2RAD;
+        // Jacobian approx for Straight/Main boom:
+        // dR = cos(e)*dL - L*sin(e)*de ; dH = sin(e)*dL + L*cos(e)*de
+        // Solve for (dL, de) to achieve pure (dFwd = dR, dUp = dH)!
+        const L = Math.max(state.extLen, 7.0);
+        const dR = state.cmdVec.dFwd;
+        const dH = state.cmdVec.dUp;
+        const cmdDL = dR * Math.cos(eRad) + dH * Math.sin(eRad);
+        const cmdDE = (-dR * Math.sin(eRad) + dH * Math.cos(eRad)) / L * RAD2DEG;
+        inExt = clamp(inExt + cmdDL * 0.9, -0.75, 0.75);
+        inElev = clamp(inElev + cmdDE * 0.45, -0.75, 0.75);
+        inSlew = clamp(inSlew + state.cmdVec.dRight * 0.65, -0.65, 0.65);
+        inArtic = clamp(inArtic + state.cmdVec.dArtic, -0.75, 0.75);
+      }
+
+      // 3. Linear Wall-Parallel Assist Mode ("水平連動補助": automatically coordinates Elev when Extending/Retracting!)
+      if (state.linearAssistOn && Math.abs(inExt) > 0.05 && Math.abs(inElev) < 0.08) {
+        // Keep height H = L * sin(elev) approximately constant while changing radius R!
+        // dH = sin(e)*dL + L*cos(e)*de = 0 => de/dt = -(tan(e) / L) * (dL/dt) * RAD2DEG
+        const eRad = clamp(state.elevDeg, 5, 75) * DEG2RAD;
+        const autoElevRate = -(Math.tan(eRad) / Math.max(state.extLen, 8)) * (inExt * 1.45) * RAD2DEG;
+        inElev = clamp(autoElevRate / 10.5, -0.85, 0.85);
+      }
+
+      // 4. Morita Automatic Speed Scaling (操作速度自動制限 + 微速カメモード + 超音波近接減速)
+      const extRatio = (state.extLen - spec.minExt) / Math.max(1, spec.maxExt - spec.minExt);
+      let speedMul = spec.speedScale * lerp(1.0, 0.48, extRatio);
+      if (state.turtleMode) speedMul *= 0.30;
+      if (state.interlockSlow && state.interlockOn) speedMul *= 0.38;
+
+      // Cab Interference Protection Interlock (キャブ保護領域: Slew near +90 deg over front cab & Elev < 17 deg)
+      state.cabLockActive = (state.slewDeg > 66 && state.slewDeg < 114 && state.elevDeg < 17.5);
+      if (state.cabLockActive && inElev < 0) inElev = 0;
+
+      // Working Radius Safety Limit Envelope
+      const prevR = Math.hypot(state.basketPos[0], state.basketPos[2]);
+      state.radiusLimitRatio = prevR / spec.maxRadius;
+      if (state.radiusLimitRatio >= 1.0 && state.interlockOn) {
+        // Block motions that increase working radius (extending or lowering)
+        if (inExt > 0) inExt = 0;
+        if (inElev < 0) inElev = 0;
+      }
+
+      // Ultrasonic Proximity Interlock (< 0.27m from wall/handrail or < 1.1m from High-Voltage Wire)
+      if (state.interlockStop && state.interlockOn) {
+        // Allow retreat (retracting or raising away), block forward approach into wall
+        if (inExt > 0) inExt = 0;
+        if (state.horizGap < 0.27 && inElev < 0) inElev = 0;
+        if (state.sensorBottom < 0.20 && inElev < 0) inElev = 0;
+      }
+
+      // 5. Hydraulic Soft-Start / Soft-Stop Integration
+      const maxElevSpd = 10.5 * speedMul;  // deg/s
+      const maxExtSpd  = 1.55 * speedMul;  // m/s
+      const maxSlewSpd = 13.0 * speedMul;  // deg/s
+      const maxArtSpd  = 14.0 * speedMul;  // deg/s
+
+      const prevVelElev = state.velElev;
+      const prevVelSlew = state.velSlew;
+      const smooth = 1.0 - Math.exp(-5.5 * dt);
+      state.velElev  = lerp(state.velElev,  inElev * maxElevSpd, smooth);
+      state.velExt   = lerp(state.velExt,   inExt * maxExtSpd,   smooth);
+      state.velSlew  = lerp(state.velSlew,  inSlew * maxSlewSpd, smooth);
+      state.velArtic = lerp(state.velArtic, -inArtic * maxArtSpd, smooth);
+
+      state.elevDeg  = clamp(state.elevDeg + state.velElev * dt, spec.minElev, spec.maxElev);
+      state.extLen   = clamp(state.extLen + state.velExt * dt, spec.minExt, spec.maxExt);
+      state.slewDeg  = clamp(state.slewDeg + state.velSlew * dt, -105, 105);
+      if (spec.kind === 'straight') {
+        state.articDeg = 0;
+      } else {
+        state.articDeg = clamp(state.articDeg + state.velArtic * dt, spec.minArtic, spec.maxArtic);
+      }
+
+      // 6. Ladder Deflection & Sway Physics (梯体のしなり＋モリタ制振制御)
+      const accelElev = (state.velElev - prevVelElev) / Math.max(dt, 0.008);
+      const accelSlew = (state.velSlew - prevVelSlew) / Math.max(dt, 0.008);
+      const flexScale = spec.flexFactor * Math.pow(state.extLen / 22.0, 1.85);
+      const windTorque = sc.windSpeed * 0.035 * (Math.sin(state.simTime * 1.9) + 0.5 * Math.cos(state.simTime * 3.3));
+
+      const dampRatio = state.dampingOn ? 5.4 : 1.05; // Morita Active Damping vs Undamped sway!
+      const springK = 15.5;
+
+      state.swayElevVel += (-springK * state.swayElevDeg - dampRatio * state.swayElevVel - accelElev * 0.042 * flexScale + windTorque * 0.35 * flexScale) * dt;
+      state.swayElevDeg = clamp(state.swayElevDeg + state.swayElevVel * dt, -2.5, 2.5);
+
+      state.swaySlewVel += (-springK * state.swaySlewDeg - dampRatio * state.swaySlewVel - accelSlew * 0.042 * flexScale + windTorque * 0.65 * flexScale) * dt;
+      state.swaySlewDeg = clamp(state.swaySlewDeg + state.swaySlewVel * dt, -2.5, 2.5);
+
+      const swayMeters = Math.hypot(state.swayElevDeg, state.swaySlewDeg) * DEG2RAD * state.extLen;
+      if (swayMeters > state.maxSwayRecorded) state.maxSwayRecorded = swayMeters;
+
+      // 7. Forward Kinematics (3D World Coordinates in Meters)
+      const effSlew = (state.slewDeg + state.swaySlewDeg) * DEG2RAD;
+      const effElev = (state.elevDeg + state.swayElevDeg) * DEG2RAD;
+
+      const fwd = [Math.sin(effSlew), 0, -Math.cos(effSlew)];
+      const right = [Math.cos(effSlew), 0, Math.sin(effSlew)];
+      const up = [0, 1, 0];
+
+      const pivot = state.pivotPos;
+      const mainDir = [
+        fwd[0] * Math.cos(effElev),
+        Math.sin(effElev),
+        fwd[2] * Math.cos(effElev)
+      ];
+
+      state.kneePos = [
+        pivot[0] + mainDir[0] * state.extLen,
+        pivot[1] + mainDir[1] * state.extLen,
+        pivot[2] + mainDir[2] * state.extLen
+      ];
+
+      if (spec.kind === 'straight') {
+        state.tipPos = state.kneePos.slice();
+      } else {
+        const tipAngle = effElev + state.articDeg * DEG2RAD;
+        const tipDir = [
+          fwd[0] * Math.cos(tipAngle),
+          Math.sin(tipAngle),
+          fwd[2] * Math.cos(tipAngle)
+        ];
+        state.tipPos = [
+          state.kneePos[0] + tipDir[0] * spec.tipLen,
+          state.kneePos[1] + tipDir[1] * spec.tipLen,
+          state.kneePos[2] + tipDir[2] * spec.tipLen
+        ];
+      }
+
+      // Prevent ground penetration
+      if (state.tipPos[1] < 0.75) {
+        state.tipPos[1] = 0.75;
+      }
+
+      // Auto-leveled Gyro Basket Center & Front Sensor Face
+      state.basketPos = [
+        state.tipPos[0] + fwd[0] * 0.72,
+        state.tipPos[1] - 0.12,
+        state.tipPos[2] + fwd[2] * 0.72
+      ];
+      state.basketFrontPos = [
+        state.basketPos[0] + fwd[0] * 0.56,
+        state.basketPos[1] + 0.05,
+        state.basketPos[2] + fwd[2] * 0.56
+      ];
+
+      // 8. Compute Target Balcony Handrail & Building / Wire Clearances
+      const targetFloorY = (sc.targetFloor - 1) * 3.3;
+      const targetRailY = targetFloorY + 1.12;
+      const targetBalconyZ = getBalconyFrontZAtFloor(sc, sc.targetFloor);
+
+      state.targetHandrailPos = [sc.targetBayX, targetRailY, targetBalconyZ];
+      state.dockIdealPos = [sc.targetBayX, targetRailY + 0.16, targetBalconyZ + 0.28];
+
+      // Signed clearances relative to target handrail
+      state.horizGap = state.basketFrontPos[2] - targetBalconyZ; // + = safely in front of balcony along +Z
+      state.vertOffset = (state.basketPos[1] - 0.48) - targetRailY; // Basket bottom floor minus handrail top
+      state.latOffset = state.basketFrontPos[0] - sc.targetBayX;
+
+      // Nearest Building / Balcony surface distance at Basket's current Y height
+      const bY = state.basketPos[1];
+      const bX = state.basketFrontPos[0];
+      const bZ = state.basketFrontPos[2];
+      const wallZHere = getBuildingWallZAtHeight(sc, bY);
+      const curFloor = clamp(Math.floor(bY / 3.3) + 1, 1, sc.floors);
+      const balZHere = getBalconyFrontZAtFloor(sc, curFloor);
+      const inBuildingWidth = Math.abs(bX) < 11.2;
+
+      let frontDist = 99.0;
+      if (inBuildingWidth && bY < sc.floors * 3.3 + 1.5) {
+        // Check balcony slab/handrail Band vs recessed Window Wall
+        const floorBase = (curFloor - 1) * 3.3;
+        const onBalconyBand = (bY >= floorBase - 0.25 && bY <= floorBase + 1.25) && Math.abs(bX) < 9.5;
+        const activeSurfaceZ = onBalconyBand ? balZHere : (balZHere - 0.15); // Balcony pillars/slabs protrude across facade
+        frontDist = Math.max(0.0, bZ - activeSurfaceZ);
+        if (bZ < wallZHere + 0.2) frontDist = 0.0;
+      }
+
+      // Bottom distance from Basket Floor (basketPos.y - 0.48) to nearest balcony handrail/slab directly below
+      let bottomDist = state.basketPos[1] - 0.48; // ground
+      if (inBuildingWidth && bZ <= balZHere + 0.55 && bZ >= wallZHere - 0.5) {
+        const floorBase = (curFloor - 1) * 3.3;
+        const railTopHere = floorBase + 1.12;
+        if (state.basketPos[1] - 0.48 >= railTopHere - 0.15) {
+          bottomDist = Math.min(bottomDist, (state.basketPos[1] - 0.48) - railTopHere);
+        }
+      }
+
+      // Left / Right distance to balcony partition fins (every 3.2m bay: fins at x = ±1.6, ±4.8, ±8.0)
+      let leftDist = 6.0, rightDist = 6.0;
+      if (inBuildingWidth && bZ <= balZHere + 0.45) {
+        const fins = [-8.0, -4.8, -1.6, 1.6, 4.8, 8.0];
+        for (const fx of fins) {
+          const dx = bX - fx; // + means fin is to the left (-X)
+          if (dx > 0 && dx - 0.62 < leftDist) leftDist = Math.max(0.05, dx - 0.62);
+          if (dx < 0 && -dx - 0.62 < rightDist) rightDist = Math.max(0.05, -dx - 0.62);
+        }
+      }
+
+      // Overhead Power Lines Clearance (checks BOTH Basket AND Main/Tip Ladder Truss segments!)
+      let minWire = 99.0;
+      state.closestWirePt = null;
+      state.closestLadderWirePt = null;
+      if (sc.hasWires) {
+        const wireHeights = [sc.wireLowY, sc.wireHighY];
+        // Sample 14 points along main ladder + tip boom + basket
+        for (let s = 0; s <= 14; s++) {
+          let px, py, pz;
+          if (s <= 10) {
+            const t = s / 10;
+            px = lerp(pivot[0], state.kneePos[0], t);
+            py = lerp(pivot[1], state.kneePos[1], t);
+            pz = lerp(pivot[2], state.kneePos[2], t);
+          } else {
+            const t = (s - 10) / 4;
+            px = lerp(state.kneePos[0], state.basketFrontPos[0], t);
+            py = lerp(state.kneePos[1], state.basketFrontPos[1], t);
+            pz = lerp(state.kneePos[2], state.basketFrontPos[2], t);
+          }
+          for (const wy of wireHeights) {
+            // Wire runs along X at Z = sc.wireZ, Y = wy (with slight catenary sag)
+            const sag = 0.22 * Math.cos(clamp(px / 9.0, -1.5, 1.5));
+            const wyActual = wy - sag;
+            const d = Math.hypot(py - wyActual, pz - sc.wireZ) - 0.28;
+            if (d < minWire) {
+              minWire = Math.max(0, d);
+              state.closestWirePt = [px, wyActual, sc.wireZ];
+              state.closestLadderWirePt = [px, py, pz];
+            }
+          }
+        }
+      }
+
+      state.sensorFront = frontDist;
+      state.sensorBottom = Math.max(0, bottomDist);
+      state.sensorLeft = leftDist;
+      state.sensorRight = rightDist;
+      state.minWireDist = minWire;
+      state.minWallDist = Math.min(frontDist, state.sensorBottom, leftDist, rightDist);
+
+      const overallMin = Math.min(state.minWallDist, minWire);
+      if (overallMin < state.minRecordedClearance) {
+        state.minRecordedClearance = overallMin;
+      }
+
+      // Interlock & Proximity Warning Thresholds
+      const prevStop = state.interlockStop;
+      state.interlockSlow = (state.minWallDist < 1.15 || minWire < 1.85);
+      state.interlockStop = (frontDist < 0.22 || state.sensorBottom < 0.06 || minWire < 0.75);
+      if (state.interlockStop && !prevStop) {
+        state.collisionCount++;
+        playTone(880, 0.28, 'sawtooth', 0.11);
+      }
+
+      // Ultrasonic Proximity Beep Sound Cadence
+      beepTimer -= dt;
+      if (beepTimer <= 0 && (state.minWallDist < 2.0 || minWire < 2.2)) {
+        const dAlert = Math.min(state.minWallDist, minWire * 0.7);
+        if (dAlert < 0.26) {
+          playTone(980, 0.13, 'square', 0.08);
+          beepTimer = 0.16;
+        } else if (dAlert < 0.85) {
+          playTone(840, 0.07, 'sine', 0.06);
+          beepTimer = 0.28;
+        } else {
+          playTone(720, 0.05, 'sine', 0.045);
+          beepTimer = 0.62;
+        }
+      }
+
+      // Record 3D Trajectory Trail point every 0.18s when moving
+      state.trailSampleAcc += dt;
+      if (state.trailSampleAcc > 0.18) {
+        state.trailSampleAcc = 0;
+        const last = state.trail[state.trail.length - 1];
+        const bp = state.basketFrontPos;
+        if (!last || Math.hypot(bp[0]-last[0], bp[1]-last[1], bp[2]-last[2]) > 0.08) {
+          state.trail.push([bp[0], bp[1], bp[2]]);
+          if (state.trail.length > 260) state.trail.shift();
+        }
+      }
+
+      // 9. AI Basket Crew Real-Time Verbal Guidance (when approaching within 5.5m!)
+      updateAIBasketSpotter();
+    }
+
+    function updateAIBasketSpotter() {
+      // In Basket Spotter role, the human user IS the spotter, so don't override unless critical hazard
+      const dist3D = Math.hypot(
+        state.basketFrontPos[0] - state.dockIdealPos[0],
+        state.basketFrontPos[1] - state.dockIdealPos[1],
+        state.basketFrontPos[2] - state.dockIdealPos[2]
+      );
+
+      if (state.minWireDist < 1.15) {
+        if (state.lastSpokenCode !== 'wire_warn') {
+          state.lastSpokenCode = 'wire_warn';
+          speakIntercom(`電線接近注意！クリアランス ${(state.minWireDist * 100).toFixed(0)}センチ！起仰してかわせ！`, '⚡ 電線警戒', true);
+        }
+        return;
+      }
+
+      if (state.role === 'basket_spotter') return;
+
+      // Check docking success zone!
+      const docked = (
+        state.horizGap >= 0.14 && state.horizGap <= 0.48 &&
+        state.vertOffset >= 0.03 && state.vertOffset <= 0.34 &&
+        Math.abs(state.latOffset) <= 0.42 &&
+        Math.abs(state.velExt) < 0.08 && Math.abs(state.velElev) < 0.4
+      );
+
+      if (docked) {
+        if (state.lastSpokenCode !== 'docked_ok') {
+          state.lastSpokenCode = 'docked_ok';
+          speakIntercom(`よし、停止！！手すり前方${(state.horizGap*100).toFixed(0)}センチ、高さよし！架梯完了、救出に入る！`, '✅ 架梯完了', true);
+        }
+        return;
+      }
+
+      if (dist3D > 5.5) {
+        state.lastSpokenCode = 'far';
+        return;
+      }
+
+      // Priority guidance cues from Basket Crew
+      if (Math.abs(state.latOffset) > 0.65) {
+        const dirTxt = state.latOffset > 0 ? '左旋回' : '右旋回';
+        const code = 'lat_' + dirTxt;
+        if (state.lastSpokenCode !== code) {
+          state.lastSpokenCode = code;
+          speakIntercom(`こちらバスケット、目標より${state.latOffset > 0 ? '右' : '左'}にズレ！${dirTxt} ${Math.abs(state.latOffset).toFixed(1)}メートル！`, '旋回誘導');
+        }
+      } else if (state.vertOffset < -0.15 && state.horizGap < 2.4) {
+        if (state.lastSpokenCode !== 'too_low') {
+          state.lastSpokenCode = 'too_low';
+          speakIntercom(`高さ低い！ベランダ手すりに当たる、${Math.round(Math.abs(state.vertOffset - 0.15)*100)}センチ起仰（上げ）！`, '高低誘導');
+        }
+      } else if (state.vertOffset > 0.65 && state.horizGap < 2.2) {
+        if (state.lastSpokenCode !== 'too_high') {
+          state.lastSpokenCode = 'too_high';
+          speakIntercom(`少し高い！手すり上端まであと${Math.round((state.vertOffset - 0.15)*100)}センチ下げ！`, '高低誘導');
+        }
+      } else if (state.horizGap > 1.3 && state.horizGap <= 3.8) {
+        const m = Math.round(state.horizGap * 2) / 2;
+        const code = 'gap_' + m;
+        if (state.lastSpokenCode !== code) {
+          state.lastSpokenCode = code;
+          speakIntercom(`目標正面よし！ベランダまであと ${state.horizGap.toFixed(1)}メートル、ゆっくり前進どうぞ`, '距離誘導');
+        }
+      } else if (state.horizGap > 0.48 && state.horizGap <= 1.3) {
+        const cm = Math.round(state.horizGap * 10) * 10;
+        const code = 'close_' + cm;
+        if (state.lastSpokenCode !== code) {
+          state.lastSpokenCode = code;
+          speakIntercom(`微速！あと ${cm}センチ…高さそのままキープ！`, '最終誘導');
+        }
+      }
+    }
+
+    /* =========================================================================
+     * 7. 3D SCENE PROCEDURAL RENDERING (MORITA TRUCK, BUILDING, WIRES, LASERS)
+     * ========================================================================= */
+    function getEnvLighting() {
+      const sc = getScenario();
+      const fireFlicker = 0.75 + 0.25 * Math.sin(state.simTime * 11.0) * Math.cos(state.simTime * 17.0);
+      if (state.env === 'day') {
+        return {
+          sky: [0.44, 0.66, 0.88],
+          fogColor: [0.58, 0.74, 0.90],
+          fogDensity: 0.00018,
+          ambient: [0.56, 0.60, 0.66],
+          sunDir: [0.45, 0.78, 0.43],
+          sunColor: [0.85, 0.83, 0.78],
+          beaconPower: 0.35,
+          firePower: 0.0,
+          winLit: 0.08
+        };
+      } else if (state.env === 'dusk') {
+        return {
+          sky: [0.28, 0.22, 0.32],
+          fogColor: [0.55, 0.34, 0.28],
+          fogDensity: 0.00035,
+          ambient: [0.34, 0.28, 0.35],
+          sunDir: [0.15, 0.24, -0.96], // Strong backlight from behind building!
+          sunColor: [0.98, 0.52, 0.24],
+          beaconPower: 1.1,
+          firePower: 0.0,
+          winLit: 0.45
+        };
+      } else if (state.env === 'night') {
+        return {
+          sky: [0.02, 0.035, 0.07],
+          fogColor: [0.025, 0.04, 0.08],
+          fogDensity: 0.00055,
+          ambient: [0.085, 0.105, 0.15],
+          sunDir: [-0.3, 0.85, 0.4],
+          sunColor: [0.08, 0.11, 0.18],
+          beaconPower: 2.2 * (0.5 + 0.5 * Math.sin(state.simTime * 8.5)),
+          firePower: 0.0,
+          winLit: 0.85
+        };
+      } else {
+        // Night Fire + Dense Smoke
+        return {
+          sky: [0.035, 0.03, 0.055],
+          fogColor: [0.07, 0.05, 0.06],
+          fogDensity: 0.00095,
+          ambient: [0.09, 0.09, 0.13],
+          sunDir: [-0.3, 0.85, 0.4],
+          sunColor: [0.07, 0.09, 0.14],
+          beaconPower: 2.4 * (0.5 + 0.5 * Math.sin(state.simTime * 9.0)),
+          firePower: (sc.fireFloor > 0 ? 3.8 : 2.2) * fireFlicker,
+          winLit: 0.80
+        };
+      }
+    }
+
+    function render3DScene(vpMat, camPos, isNightCamMonitor, showGuidesInThisView) {
+      const spec = getSpec();
+      const sc = getScenario();
+      const env = getEnvLighting();
+
+      const effSlew = (state.slewDeg + state.swaySlewDeg) * DEG2RAD;
+      const effElev = (state.elevDeg + state.swayElevDeg) * DEG2RAD;
+      const fwd = [Math.sin(effSlew), 0, -Math.cos(effSlew)];
+      const right = [Math.cos(effSlew), 0, Math.sin(effSlew)];
+      const back = [-fwd[0], 0, -fwd[2]];
+
+      // Basket Searchlight direction: aimed forward and slightly toward target balcony
+      const spotPos = [
+        state.basketFrontPos[0],
+        state.basketFrontPos[1] + 0.52,
+        state.basketFrontPos[2]
+      ];
+      const spotDir = [fwd[0] * 0.985, -0.17, fwd[2] * 0.985];
+
+      // Base Turntable Worklight aimed straight along main ladder truss
+      const mainUpAngle = effElev;
+      const baseSpotPos = [
+        state.pivotPos[0] - right[0] * 0.6,
+        state.pivotPos[1] + 0.6,
+        state.pivotPos[2] - right[2] * 0.6
+      ];
+      const baseSpotDir = [
+        fwd[0] * Math.cos(mainUpAngle),
+        Math.sin(mainUpAngle),
+        fwd[2] * Math.cos(mainUpAngle)
+      ];
+
+      const fireY = sc.fireFloor > 0 ? (sc.fireFloor - 1) * 3.3 + 1.8 : 12.0;
+      const firePos = [sc.targetBayX - 1.5, fireY, sc.buildingZ + 1.4];
+
+      gl.useProgram(progSolid);
+      gl.uniformMatrix4fv(uSolid.uVP, false, vpMat);
+      gl.uniform3fv(uSolid.uAmbient, env.ambient);
+      gl.uniform3fv(uSolid.uSunDir, env.sunDir);
+      gl.uniform3fv(uSolid.uSunColor, env.sunColor);
+      gl.uniform1f(uSolid.uSpotOn, state.searchlightOn ? 1.0 : 0.0);
+      gl.uniform3fv(uSolid.uSpotPos, spotPos);
+      gl.uniform3fv(uSolid.uSpotDir, spotDir);
+      gl.uniform3fv(uSolid.uBaseSpotPos, baseSpotPos);
+      gl.uniform3fv(uSolid.uBaseSpotDir, baseSpotDir);
+      gl.uniform3f(uSolid.uBeaconPos, 5.6, 3.25, 0.0);
+      gl.uniform1f(uSolid.uBeaconPower, env.beaconPower);
+      gl.uniform3fv(uSolid.uFirePos, firePos);
+      gl.uniform1f(uSolid.uFirePower, env.firePower);
+      gl.uniform3fv(uSolid.uFogColor, env.fogColor);
+      gl.uniform1f(uSolid.uFogDensity, env.fogDensity);
+      gl.uniform3fv(uSolid.uCamPos, camPos);
+      gl.uniform1f(uSolid.uNightVision, isNightCamMonitor ? 1.0 : 0.0);
+
+      bindGeo(cubeGeo);
+
+      // --- A. STREET ASPHALT, SIDEWALK & LANE MARKINGS ---
+      drawBoxWorld(0, -0.06, -4.0, 68, 0.12, 42, [0.16, 0.18, 0.22]); // Asphalt road
+      drawBoxWorld(0, 0.05, sc.buildingZ + 2.4, 48, 0.12, 5.2, [0.32, 0.35, 0.39]); // Sidewalk
+      for (let lx = -24; lx <= 24; lx += 6) {
+        drawBoxWorld(lx, 0.01, 3.4, 2.8, 0.02, 0.18, [0.85, 0.87, 0.90]); // Center road dashes
+      }
+
+      // Streetlamps (illuminate at night)
+      const nightLampEmissive = (state.env === 'night' || state.env === 'fire') ? 1.5 : 0.0;
+      for (const sx of [-13.5, 13.5]) {
+        drawBoxWorld(sx, 3.4, 4.5, 0.18, 6.8, 0.18, [0.35, 0.39, 0.44]);
+        drawBoxWorld(sx, 6.75, 3.9, 0.45, 0.16, 1.3, [0.95, 0.88, 0.65], 1.0, nightLampEmissive);
+      }
+
+      // --- B. TARGET MULTI-STORY BUILDING, BALCONIES, WINDOWS & RESCUE TARGET ---
+      const numFloors = sc.floors;
+      const bWidth = 22.0;
+      const bDepth = 10.0;
+
+      for (let f = 1; f <= numFloors; f++) {
+        const y0 = (f - 1) * 3.3;
+        const wallZ = getBuildingWallZAtHeight(sc, y0 + 1.0);
+        const balFrontZ = getBalconyFrontZAtFloor(sc, f);
+        const wallColor = (f % 2 === 0) ? [0.64, 0.66, 0.70] : [0.58, 0.61, 0.66];
+
+        // Main structural floor block
+        drawBoxWorld(0, y0 + 1.65, wallZ - bDepth * 0.5, bWidth, 3.26, bDepth, wallColor);
+        // Floor slab band
+        drawBoxWorld(0, y0 + 0.08, wallZ + 0.66, bWidth - 0.6, 0.22, 1.35, [0.48, 0.51, 0.56]);
+
+        // Balcony Front Handrail / Parapet across 6 bays (-8..+8m)
+        for (let bay = -2; bay <= 2; bay++) {
+          const bx = bay * 3.2;
+          const isTarget = (f === sc.targetFloor && Math.abs(bx - sc.targetBayX) < 0.5);
+          const isFire = (state.env === 'fire' && f === sc.fireFloor && Math.abs(bx - sc.targetBayX) < 3.5);
+
+          // Balcony front railing panel & top chrome rail
+          const railCol = isTarget ? [0.22, 0.65, 0.92] : [0.42, 0.47, 0.54];
+          const railEm = isTarget ? 0.35 + 0.2 * Math.sin(state.simTime * 4.5) : 0.0;
+          drawBoxWorld(bx, y0 + 0.58, balFrontZ - 0.04, 2.95, 0.92, 0.09, railCol, 1.0, railEm);
+          drawBoxWorld(bx, y0 + 1.09, balFrontZ, 3.05, 0.08, 0.12, isTarget ? [0.3, 0.95, 0.55] : [0.78, 0.82, 0.86], 1.0, isTarget ? 0.7 : 0.0);
+
+          // Partition wall fin between apartments
+          drawBoxWorld(bx - 1.58, y0 + 1.35, wallZ + 0.64, 0.10, 2.4, 1.28, [0.50, 0.53, 0.58]);
+
+          // Apartment Window Glass (glowing warmly at night or flickering orange on fire floor)
+          let winCol = [0.18, 0.26, 0.35];
+          let winEm = 0.0;
+          if (isFire) {
+            winCol = [1.0, 0.42, 0.08];
+            winEm = 1.6 + 0.5 * Math.sin(state.simTime * 15.0 + bay);
+          } else if (env.winLit > 0.2 && ((f * 7 + bay * 3 + 11) % 3 !== 0 || isTarget)) {
+            winCol = isTarget ? [0.95, 0.92, 0.75] : [0.85, 0.74, 0.48];
+            winEm = env.winLit * 0.75;
+          }
+          drawBoxWorld(bx, y0 + 1.65, wallZ + 0.04, 2.0, 2.05, 0.08, winCol, 1.0, winEm);
+
+          // Rescue Target Person (要救助者) waving on Target Balcony!
+          if (isTarget) {
+            const px = bx + 0.25, pz = balFrontZ - 0.48;
+            drawBoxWorld(px, y0 + 0.95, pz, 0.36, 0.75, 0.24, [0.95, 0.55, 0.15], 1.0, 0.25); // Torso jacket
+            drawBoxWorld(px, y0 + 1.48, pz, 0.24, 0.24, 0.24, [0.94, 0.78, 0.66], 1.0, 0.15); // Head
+            const waveY = y0 + 1.52 + 0.14 * Math.sin(state.simTime * 6.0);
+            drawBoxWorld(px - 0.28, waveY, pz + 0.1, 0.13, 0.52, 0.13, [0.95, 0.55, 0.15], 1.0, 0.25); // Waving arm
+          }
+        }
+      }
+
+      // Roof Parapet Fence
+      const roofY = numFloors * 3.3;
+      const roofWallZ = getBuildingWallZAtHeight(sc, roofY - 0.5);
+      drawBoxWorld(0, roofY + 0.55, roofWallZ + 0.1, bWidth, 1.1, 0.22, [0.52, 0.55, 0.60]);
+
+      // --- C. UTILITY POLES & OVERHEAD POWER LINES (電柱・架空高圧/低圧電線) ---
+      if (sc.hasWires) {
+        for (const px of [-11.0, 11.0]) {
+          drawBoxWorld(px, 4.8, sc.wireZ, 0.34, 9.6, 0.34, [0.46, 0.47, 0.49]); // Concrete utility pole
+          drawBoxWorld(px, sc.wireHighY, sc.wireZ, 0.15, 0.15, 1.3, [0.35, 0.38, 0.42]); // Crossarm high
+          drawBoxWorld(px, sc.wireLowY, sc.wireZ, 0.15, 0.15, 1.0, [0.35, 0.38, 0.42]);  // Crossarm low
+        }
+      }
+
+      // --- D. MORITA LADDER FIRE TRUCK CHASSIS, OUTRIGGERS & ROTATING TURNTABLE ---
+      const cLen = spec.chassisLen;
+      const cabX = cLen - 3.3;
+      const moritaRed = [0.84, 0.12, 0.13];
+      const darkMetal = [0.18, 0.21, 0.25];
+      const alumSilver = [0.78, 0.82, 0.87];
+
+      // Main chassis frame & diamond-plate deck (centered so Turntable is at X=0, Cab toward +X)
+      drawBoxWorld(cLen * 0.5 - 1.8, 0.72, 0, cLen, 0.48, 2.46, darkMetal);
+      drawBoxWorld((cabX - 1.6) * 0.5 - 0.6, 1.08, 0, cLen - 3.0, 0.32, 2.48, moritaRed);
+      drawBoxWorld((cabX - 1.6) * 0.5 - 0.6, 1.26, 0, cLen - 3.05, 0.06, 2.44, alumSilver); // Top deck plate
+
+      // Morita Low-Center-of-Gravity Crew Cab (MH-II / Profia Double Cab)
+      drawBoxWorld(cabX, 1.48, 0, 2.9, 1.72, 2.46, moritaRed);
+      drawBoxWorld(cabX + 1.05, 1.72, 0, 0.85, 0.78, 2.28, [0.12, 0.20, 0.28], 1.0, 0.12); // Windshield
+      drawBoxWorld(cabX + 1.46, 1.02, 0, 0.08, 0.55, 1.9, [0.82, 0.85, 0.88]); // Front grille
+      // Headlights & Emergency Red Roof Lightbar
+      const hlEm = (state.env !== 'day') ? 1.8 : 0.2;
+      drawBoxWorld(cabX + 1.46, 0.88,  0.92, 0.1, 0.22, 0.36, [1.0, 0.97, 0.85], 1.0, hlEm);
+      drawBoxWorld(cabX + 1.46, 0.88, -0.92, 0.1, 0.22, 0.36, [1.0, 0.97, 0.85], 1.0, hlEm);
+      const strobeEm = 0.6 + 1.4 * Math.abs(Math.sin(state.simTime * 8.5));
+      drawBoxWorld(cabX + 0.4, 2.43, 0, 0.52, 0.18, 1.75, [0.98, 0.1, 0.1], 1.0, strobeEm);
+
+      // Deployed H-Type Outriggers (アウトリガー最大張出し状態 + 接地ジャッキ + 黄色警戒灯)
+      for (const ox of [-0.85, 3.6]) {
+        drawBoxWorld(ox, 0.55, 0, 0.36, 0.26, 5.4, [0.28, 0.32, 0.37]); // Extended beam Z = -2.7..+2.7
+        for (const oz of [-2.6, 2.6]) {
+          drawBoxWorld(ox, 0.28, oz, 0.22, 0.56, 0.22, alumSilver);
+          drawBoxWorld(ox, 0.04, oz, 0.52, 0.08, 0.52, [0.95, 0.75, 0.10]); // Yellow jack pad
+          drawBoxWorld(ox, 0.68, oz, 0.14, 0.14, 0.14, [1.0, 0.75, 0.05], 1.0, 0.9); // Outrigger marker LED
+        }
+      }
+
+      // Wheels (3 or 4 axles)
+      bindGeo(cylGeo);
+      const wheelXs = (state.truckKey === '54m_straight')
+        ? [-1.1, 0.25, cabX - 0.55, cabX + 0.75]
+        : [-0.6, 0.75, cabX + 0.35];
+      for (const wx of wheelXs) {
+        for (const wz of [-1.18, 1.18]) {
+          drawOrientedGeo(cylGeo, AXIS_X, AXIS_Z, [0, -1, 0], [wx, 0.52, wz], 1.02, 0.32, 1.02, [0.11, 0.12, 0.14]);
+        }
+      }
+
+      // --- E. ROTATING GYRO TURNTABLE, BASE OPERATOR SEAT & REAR LCD MONITOR ---
+      bindGeo(cylGeo);
+      drawOrientedGeo(cylGeo, right, AXIS_Y, back, [0, 1.36, 0], 2.25, 0.22, 2.25, [0.25, 0.28, 0.33]);
+
+      bindGeo(cubeGeo);
+      // Center pedestal cheek plates holding ladder heel pin
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt([0, 1.65, 0], right, AXIS_Y, fwd,  0.48, 0, -0.1), 0.16, 0.65, 1.25, moritaRed);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt([0, 1.65, 0], right, AXIS_Y, fwd, -0.48, 0, -0.1), 0.16, 0.65, 1.25, moritaRed);
+
+      // Left-side Morita Base Operator Seat (基部主操作席 + 後部カラーモニター + 機関員)
+      const seatOrigin = localPt(state.pivotPos, right, AXIS_Y, fwd, -0.95, -0.05, -0.15);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, seatOrigin, 0.62, 0.14, 0.65, [0.22, 0.25, 0.30]); // Seat base
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(seatOrigin, right, AXIS_Y, fwd, 0, 0.35, -0.26), 0.58, 0.62, 0.12, [0.22, 0.25, 0.30]); // Backrest
+      // Operator figure in bunker gear & helmet looking up!
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(seatOrigin, right, AXIS_Y, fwd, 0, 0.42, -0.04), 0.42, 0.56, 0.30, [0.12, 0.20, 0.36]);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(seatOrigin, right, AXIS_Y, fwd, 0, 0.84, 0.02), 0.26, 0.26, 0.28, [0.92, 0.94, 0.96], 1.0, 0.15); // White/Silver helmet
+      // Rear Operator Console Box & Illuminated LCD Monitor Hood in front of Base Seat!
+      const lcdBoxPos = localPt(seatOrigin, right, AXIS_Y, fwd, 0.04, 0.44, 0.46);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, lcdBoxPos, 0.56, 0.36, 0.28, [0.16, 0.19, 0.24]);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(lcdBoxPos, right, AXIS_Y, fwd, 0, 0.08, -0.13), 0.36, 0.24, 0.04, [0.15, 0.72, 0.95], 1.0, 0.95);
+
+      // --- F. TELESCOPING TRUSS LADDER / ARTICULATING TIP / SIGMA BOOM ---
+      const mainFwd = [
+        fwd[0] * Math.cos(effElev),
+        Math.sin(effElev),
+        fwd[2] * Math.cos(effElev)
+      ];
+      const mainUp = [
+        -fwd[0] * Math.sin(effElev),
+        Math.cos(effElev),
+        -fwd[2] * Math.sin(effElev)
+      ];
+      const mainBack = [-mainFwd[0], -mainFwd[1], -mainFwd[2]];
+
+      if (spec.kind === 'sigma_boom') {
+        // Morita Sky-Arm Sigma / MSC25 Solid Box Boom 1 + Articulating Boom 2
+        for (let s = 0; s < 2; s++) {
+          const segLen = state.extLen * 0.54;
+          const tCenter = (s === 0) ? segLen * 0.5 : state.extLen - segLen * 0.5;
+          const p = [
+            state.pivotPos[0] + mainFwd[0] * tCenter,
+            state.pivotPos[1] + mainFwd[1] * tCenter,
+            state.pivotPos[2] + mainFwd[2] * tCenter
+          ];
+          const w = 0.44 - s * 0.08;
+          drawOrientedGeo(cubeGeo, right, mainUp, mainBack, p, w, w * 1.15, segLen, s === 0 ? moritaRed : [0.94, 0.95, 0.97]);
+        }
+      } else {
+        // Multi-stage Aluminum Truss Super Gyro Ladder (4 to 7 telescoping sections!)
+        const stages = spec.stages;
+        const stageLen = (state.extLen / stages) * 1.14;
+        for (let s = 0; s < stages; s++) {
+          const frac = stages > 1 ? s / (stages - 1) : 0;
+          const centerDist = lerp(stageLen * 0.44, state.extLen - stageLen * 0.44, frac);
+          const halfW = 0.43 - s * 0.032;
+          const railH = 0.36 - s * 0.025;
+          const isTopStage = (s === stages - 1 && spec.kind === 'straight');
+          const railCol = isTopStage ? [0.92, 0.22, 0.18] : alumSilver;
+
+          for (const side of [-1, 1]) {
+            // Bottom chord & Top handrail chord
+            const botP = localPt(state.pivotPos, right, mainUp, mainFwd, side * halfW, 0, centerDist);
+            const topP = localPt(state.pivotPos, right, mainUp, mainFwd, side * halfW, railH, centerDist);
+            drawOrientedGeo(cubeGeo, right, mainUp, mainBack, botP, 0.055, 0.075, stageLen, railCol);
+            drawOrientedGeo(cubeGeo, right, mainUp, mainBack, topP, 0.042, 0.048, stageLen, railCol);
+          }
+        }
+        // Rungs (横桟) every 0.45m along total extended main ladder
+        const numRungs = Math.floor(state.extLen / 0.45);
+        for (let r = 1; r <= numRungs; r++) {
+          const d = r * 0.45;
+          const rp = localPt(state.pivotPos, right, mainUp, mainFwd, 0, 0.01, d);
+          drawOrientedGeo(cubeGeo, right, mainUp, mainBack, rp, 0.72, 0.036, 0.036, [0.70, 0.75, 0.80]);
+        }
+      }
+
+      // Articulating Tip Section (30m先端屈折) or Boom 2 (25m屈折ブーム)
+      if (spec.kind !== 'straight') {
+        const tipAng = effElev + state.articDeg * DEG2RAD;
+        const tipFwd = [fwd[0] * Math.cos(tipAng), Math.sin(tipAng), fwd[2] * Math.cos(tipAng)];
+        const tipUp  = [-fwd[0] * Math.sin(tipAng), Math.cos(tipAng), -fwd[2] * Math.sin(tipAng)];
+        const tipBack = [-tipFwd[0], -tipFwd[1], -tipFwd[2]];
+
+        // Knee joint hinge pin
+        drawOrientedGeo(cubeGeo, right, tipUp, tipBack, state.kneePos, 0.68, 0.28, 0.28, moritaRed);
+
+        if (spec.kind === 'sigma_boom') {
+          const mid2 = localPt(state.kneePos, right, tipUp, tipFwd, 0, 0, spec.tipLen * 0.5);
+          drawOrientedGeo(cubeGeo, right, tipUp, tipBack, mid2, 0.34, 0.40, spec.tipLen, moritaRed);
+        } else {
+          // 4.2m Red/Silver Tip Articulating Ladder Section + Rungs
+          for (const side of [-1, 1]) {
+            const pB = localPt(state.kneePos, right, tipUp, tipFwd, side * 0.33, 0, spec.tipLen * 0.5);
+            const pT = localPt(state.kneePos, right, tipUp, tipFwd, side * 0.33, 0.28, spec.tipLen * 0.5);
+            drawOrientedGeo(cubeGeo, right, tipUp, tipBack, pB, 0.05, 0.07, spec.tipLen, [0.92, 0.20, 0.16]);
+            drawOrientedGeo(cubeGeo, right, tipUp, tipBack, pT, 0.04, 0.045, spec.tipLen, alumSilver);
+          }
+          for (let d = 0.4; d < spec.tipLen; d += 0.42) {
+            const rp = localPt(state.kneePos, right, tipUp, tipFwd, 0, 0.01, d);
+            drawOrientedGeo(cubeGeo, right, tipUp, tipBack, rp, 0.62, 0.034, 0.034, alumSilver);
+          }
+        }
+      }
+
+      // --- G. MORITA GYRO BASKET, ULTRASONIC SENSORS, SEARCHLIGHTS & BASKET FIREFIGHTER ---
+      const bPos = state.basketPos; // Always kept level with AXIS_Y by Gyro leveling cylinder!
+      const bW = 1.24, bD = 1.02, bH = 1.05;
+
+      // Basket floor platform & red front apron
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0, -0.46, 0), bW, 0.09, bD, [0.25, 0.28, 0.33]);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0, -0.05, bD*0.5), bW, 0.42, 0.06, moritaRed);
+
+      // Basket tubular handrails (front, left, right, rear)
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0, 0.55,  bD*0.5), bW, 0.06, 0.06, alumSilver);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0, 0.55, -bD*0.5), bW, 0.06, 0.06, alumSilver);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, -bW*0.5, 0.55, 0), 0.06, 0.06, bD, alumSilver);
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd,  bW*0.5, 0.55, 0), 0.06, 0.06, bD, alumSilver);
+      // Corner vertical posts
+      for (const cx of [-bW*0.48, bW*0.48]) {
+        for (const cz of [-bD*0.48, bD*0.48]) {
+          drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, cx, 0.05, cz), 0.055, bH, 0.055, alumSilver);
+        }
+      }
+
+      // Basket Onboard Control Box (バスケット内サブ操作盤) + Front Camera Pod + Ultrasonic Sensor Pods!
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0.26, 0.54, bD*0.40), 0.32, 0.14, 0.22, [0.14, 0.18, 0.25]);
+      // Front Basket Camera Lens Housing (feeds the Rear Operator LCD Monitor!)
+      drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, 0.0, 0.38, bD*0.54), 0.14, 0.12, 0.12, [0.1, 0.12, 0.16]);
+      // Yellow Ultrasonic Sensor Pods on Front Corners & Bottom
+      const sensAlertEm = state.interlockStop ? 1.5 : (state.interlockSlow ? 0.8 : 0.2);
+      const sensCol = state.interlockStop ? [1.0, 0.15, 0.15] : [0.98, 0.78, 0.10];
+      for (const sx of [-bW*0.46, bW*0.46]) {
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, sx, -0.35, bD*0.52), 0.12, 0.12, 0.10, sensCol, 1.0, sensAlertEm);
+      }
+
+      // Twin LED Searchlights on Basket Left/Right Poles
+      const lightEm = state.searchlightOn ? 2.2 : 0.05;
+      for (const sx of [-bW*0.52, bW*0.52]) {
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(bPos, right, AXIS_Y, fwd, sx, 0.64, bD*0.38), 0.16, 0.14, 0.14, [1.0, 0.98, 0.88], 1.0, lightEm);
+      }
+
+      // Basket Crew Firefighter (バスケット搭乗隊員 — omit head in 1st-person crew view so camera isn't blocked)
+      const distCamToCrew = Math.hypot(
+        camPos[0] - bPos[0],
+        camPos[1] - (bPos[1] + 0.98),
+        camPos[2] - bPos[2]
+      );
+      if (distCamToCrew > 0.65) {
+        const crewP = localPt(bPos, right, AXIS_Y, fwd, -0.22, 0.32, -0.08);
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, crewP, 0.38, 0.78, 0.26, [0.14, 0.22, 0.38]); // Navy/Silver bunker coat
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(crewP, right, AXIS_Y, fwd, 0, 0.12, 0.01), 0.40, 0.10, 0.28, [0.85, 0.92, 0.22], 1.0, 0.35); // Reflective stripe
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(crewP, right, AXIS_Y, fwd, 0, 0.54, 0), 0.25, 0.25, 0.27, [0.95, 0.52, 0.10], 1.0, 0.25); // Rescue orange helmet
+        // Pointing/Guiding hand toward target balcony
+        drawOrientedGeo(cubeGeo, right, AXIS_Y, back, localPt(crewP, right, AXIS_Y, fwd, -0.18, 0.32, 0.32), 0.11, 0.11, 0.48, [0.14, 0.22, 0.38]);
+      }
+
+      // --- H. VOLUMETRIC RISING SMOKE PUFFS (Night-Fire Scenario) ---
+      if (state.env === 'fire' && sc.fireFloor > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        const fireOriginY = (sc.fireFloor - 1) * 3.3 + 2.2;
+        for (const puff of state.smokePuffs) {
+          const age = (puff.phase + state.simTime * 0.11) % 1.0;
+          const py = fireOriginY + age * 14.5;
+          const px = sc.targetBayX + puff.seedX + Math.sin(state.simTime * 0.9 + puff.phase * 9) * (1.2 + age * 2.2);
+          const pz = sc.buildingZ + 1.5 + puff.seedZ + age * 2.6;
+          const sz = 1.1 + age * 2.7;
+          const alpha = Math.sin(age * Math.PI) * 0.42;
+          drawBoxWorld(px, py, pz, sz, sz * 0.78, sz, [0.22, 0.21, 0.24], alpha, 0.04);
+        }
+        gl.disable(gl.BLEND);
+      }
+
+      // --- I. 3D LINES: OVERHEAD WIRES, IDEAL DOCKING BOX, 3D CLEARANCE LASERS & TRAJECTORY ---
+      const lines = []; // each vertex: x, y, z, r, g, b, a
+      const pushLine = (p1, p2, c) => {
+        lines.push(p1[0], p1[1], p1[2], c[0], c[1], c[2], c[3]);
+        lines.push(p2[0], p2[1], p2[2], c[0], c[1], c[2], c[3]);
+      };
+
+      // Draw Overhead Power Lines with realistic catenary sag
+      if (sc.hasWires) {
+        const wireCols = [
+          { y: sc.wireLowY,  zOff: -0.35, c: [0.75, 0.80, 0.85, 0.85] },
+          { y: sc.wireHighY, zOff: -0.45, c: [1.0, 0.75, 0.25, 0.95] },
+          { y: sc.wireHighY, zOff:  0.0,  c: [1.0, 0.75, 0.25, 0.95] },
+          { y: sc.wireHighY, zOff:  0.45, c: [1.0, 0.75, 0.25, 0.95] }
+        ];
+        for (const w of wireCols) {
+          for (let s = -11; s < 11; s++) {
+            const x0 = s, x1 = s + 1;
+            const y0 = w.y - 0.22 * Math.cos(clamp(x0 / 9.0, -1.5, 1.5));
+            const y1 = w.y - 0.22 * Math.cos(clamp(x1 / 9.0, -1.5, 1.5));
+            pushLine([x0, y0, sc.wireZ + w.zOff], [x1, y1, sc.wireZ + w.zOff], w.c);
+          }
+        }
+      }
+
+      // Target Ideal Docking Zone Wireframe Box (Green glowing target frame in front of rescue handrail)
+      if (showGuidesInThisView || isNightCamMonitor) {
+        const dp = state.dockIdealPos;
+        const hw = 0.68, hh = 0.45, hd = 0.18;
+        const tc = [0.22, 0.98, 0.55, 0.92];
+        const c000 = [dp[0]-hw, dp[1]-hh, dp[2]-hd], c100 = [dp[0]+hw, dp[1]-hh, dp[2]-hd];
+        const c010 = [dp[0]-hw, dp[1]+hh, dp[2]-hd], c110 = [dp[0]+hw, dp[1]+hh, dp[2]-hd];
+        const c001 = [dp[0]-hw, dp[1]-hh, dp[2]+hd], c101 = [dp[0]+hw, dp[1]-hh, dp[2]+hd];
+        const c011 = [dp[0]-hw, dp[1]+hh, dp[2]+hd], c111 = [dp[0]+hw, dp[1]+hh, dp[2]+hd];
+        pushLine(c000, c100, tc); pushLine(c100, c110, tc); pushLine(c110, c010, tc); pushLine(c010, c000, tc);
+        pushLine(c001, c101, tc); pushLine(c101, c111, tc); pushLine(c111, c011, tc); pushLine(c011, c001, tc);
+        pushLine(c000, c001, tc); pushLine(c100, c101, tc); pushLine(c110, c111, tc); pushLine(c010, c011, tc);
+      }
+
+      // 3D Spatial Clearance Laser Vectors & Approach Trajectory Trail!
+      if (showGuidesInThisView && state.showLaserAndTrail) {
+        const bf = state.basketFrontPos;
+        const th = state.targetHandrailPos;
+
+        // 1) Horizontal Distance Vector from Basket Front directly to Building/Balcony Plane
+        const wallTargetPt = [bf[0], bf[1], th[2]];
+        const hCol = state.horizGap < 0.25 ? [1, 0.2, 0.2, 1] : (state.horizGap < 0.6 ? [0.2, 1, 0.5, 1] : [0.22, 0.82, 1, 0.95]);
+        pushLine(bf, wallTargetPt, hCol);
+
+        // 2) Vertical Height Alignment Line at Balcony Front Plane
+        const railLevelPt = [bf[0], th[1], th[2]];
+        pushLine(wallTargetPt, railLevelPt, [1.0, 0.78, 0.15, 0.95]);
+
+        // 3) Direct 3D Guide Vector to Ideal Docking Point
+        pushLine(bf, state.dockIdealPos, [0.35, 0.95, 0.65, 0.55]);
+
+        // 4) Overhead Wire Closest Clearance Laser
+        if (sc.hasWires && state.closestWirePt && state.closestLadderWirePt && state.minWireDist < 6.5) {
+          const wCol = state.minWireDist < 1.2 ? [1, 0.15, 0.15, 1] : [1, 0.65, 0.1, 0.9];
+          pushLine(state.closestLadderWirePt, state.closestWirePt, wCol);
+        }
+
+        // 5) Ground Plumb Drop Line under Basket (shows Working Radius on ground!)
+        pushLine([bf[0], 0.05, bf[2]], bf, [0.4, 0.7, 1.0, 0.35]);
+        pushLine([0, 0.08, 0], [bf[0], 0.08, bf[2]], [0.4, 0.7, 1.0, 0.45]);
+
+        // 6) 3D Basket Trajectory History Trail (操作軌跡ライン)
+        for (let i = 1; i < state.trail.length; i++) {
+          const a = i / state.trail.length;
+          pushLine(state.trail[i - 1], state.trail[i], [0.98, 0.48, 0.15, 0.25 + 0.7 * a]);
+        }
+      }
+
+      if (lines.length > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(progLine);
+        gl.uniformMatrix4fv(uLine.uVP, false, vpMat);
+        gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(uLine.aPos);
+        gl.vertexAttribPointer(uLine.aPos, 3, gl.FLOAT, false, 28, 0);
+        gl.enableVertexAttribArray(uLine.aCol);
+        gl.vertexAttribPointer(uLine.aCol, 4, gl.FLOAT, false, 28, 12);
+        gl.drawArrays(gl.LINES, 0, lines.length / 7);
+        gl.disable(gl.BLEND);
+      }
+    }
+
+    /* =========================================================================
+     * 8. CAMERA COMPUTATION FOR ALL 4 SIMULTANEOUS VIEWPORTS
+     * ========================================================================= */
+    const projMat = mat4Identity();
+    const viewMat = mat4Identity();
+
+    function buildCameraVP(mode, aspect, outVP) {
+      const effSlew = (state.slewDeg + state.swaySlewDeg) * DEG2RAD;
+      const fwd = [Math.sin(effSlew), 0, -Math.cos(effSlew)];
+      const right = [Math.cos(effSlew), 0, Math.sin(effSlew)];
+      let eye, target, up = [0, 1, 0], fovDeg = 46;
+
+      if (mode === 'base') {
+        // 1. Rear/Left Turntable Base Operator Seat Eye-Level Looking Up at Basket!
+        eye = localPt(state.pivotPos, right, AXIS_Y, fwd, -0.95, 0.92, -0.10);
+        target = [
+          state.basketFrontPos[0],
+          state.basketFrontPos[1] + 0.25,
+          state.basketFrontPos[2]
+        ];
+        fovDeg = 50;
+      } else if (mode === 'lcd') {
+        // 2. Rear LCD Monitor Feed: Basket Front-Mounted Wide-Angle Camera!
+        eye = localPt(state.basketPos, right, AXIS_Y, fwd, 0.0, 0.36, 0.56);
+        target = [
+          eye[0] + fwd[0] * 6.0,
+          eye[1] - 0.85,
+          eye[2] + fwd[2] * 6.0
+        ];
+        fovDeg = 64;
+      } else if (mode === 'crew') {
+        // 3. Basket Crew Firefighter 1st-Person Eye View (standing inside basket behind front handrail)
+        eye = localPt(state.basketPos, right, AXIS_Y, fwd, -0.18, 1.08, -0.05);
+        target = [
+          eye[0] + fwd[0] * 7.5,
+          eye[1] - 0.55,
+          eye[2] + fwd[2] * 7.5
+        ];
+        fovDeg = 60;
+      } else if (mode === 'basket_close') {
+        // Close-up 3D side/diagonal tracking camera focused right on the Basket-to-Building Gap!
+        const bp = state.basketFrontPos;
+        eye = [
+          bp[0] - right[0] * 5.6 + fwd[0] * 1.1,
+          bp[1] + 1.4,
+          bp[2] - right[2] * 5.6 + fwd[2] * 1.1
+        ];
+        target = [
+          (bp[0] + state.targetHandrailPos[0]) * 0.5,
+          (bp[1] + state.targetHandrailPos[1]) * 0.5,
+          (bp[2] + state.targetHandrailPos[2]) * 0.5
+        ];
+        fovDeg = 44;
+      } else {
+        // Orbitable 3D Spatial Clearance View ('side' or 'diag')
+        const tgt = state.orbitTarget;
+        const cp = Math.cos(state.orbitPitch), sp = Math.sin(state.orbitPitch);
+        eye = [
+          tgt[0] + state.orbitDist * cp * Math.sin(state.orbitYaw),
+          Math.max(1.0, tgt[1] + state.orbitDist * sp),
+          tgt[2] + state.orbitDist * cp * Math.cos(state.orbitYaw)
+        ];
+        target = tgt;
+        fovDeg = 42;
+      }
+
+      mat4Perspective(projMat, fovDeg * DEG2RAD, Math.max(0.2, aspect), 0.18, 190.0);
+      mat4LookAt(viewMat, eye, target, up);
+      mat4Multiply(outVP, projMat, viewMat);
+      return eye;
+    }
+
+    /* =========================================================================
+     * 9. 2D HUD OVERLAYS: 3D FLOATING CLEARANCE LABELS & MORITA REAR LCD MONITOR
+     * ========================================================================= */
+    const hudMain = document.getElementById('hud-main');
+    const hudLcd  = document.getElementById('hud-lcd');
+    const hudBase = document.getElementById('hud-base');
+    const hudCrew = document.getElementById('hud-crew');
+
+    function syncHudSize(cvs) {
+      const r = cvs.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(r.width * dpr));
+      const h = Math.max(1, Math.round(r.height * dpr));
+      if (cvs.width !== w || cvs.height !== h) {
+        cvs.width = w;
+        cvs.height = h;
+      }
+      const ctx = cvs.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w: r.width, h: r.height };
+    }
+
+    function drawPillTag(ctx, x, y, text, borderCol, bgCol = 'rgba(7, 13, 24, 0.88)') {
+      ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      const tw = ctx.measureText(text).width + 14;
+      const th = 21;
+      const safeX = clamp(x, tw * 0.5 + 8, ctx.canvas.clientWidth - tw * 0.5 - 8);
+      const safeY = clamp(y, 52, ctx.canvas.clientHeight - 74);
+      ctx.fillStyle = bgCol;
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(safeX - tw * 0.5, safeY - th * 0.5, tw, th, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, safeX, safeY + 0.5);
+    }
+
+    function drawMain3DHud(mainVPMat, activeMainMode) {
+      const { ctx, w, h } = syncHudSize(hudMain);
+      ctx.clearRect(0, 0, w, h);
+
+      const isBlind = (state.role === 'base_blind' && activeMainMode === 'base');
+      if (isBlind || !state.showLaserAndTrail) return;
+
+      const bf = state.basketFrontPos;
+      const th = state.targetHandrailPos;
+      const sc = getScenario();
+
+      // Project Horizontal Gap midpoint
+      const midHoriz = [bf[0], bf[1], (bf[2] + th[2]) * 0.5];
+      const pH = projectWorldToViewport(midHoriz, mainVPMat, w, h);
+      if (pH && pH.inBounds) {
+        const col = state.horizGap < 0.25 ? '#ef4444' : (state.horizGap <= 0.48 ? '#22c55e' : '#38bdf8');
+        const txt = state.horizGap >= 0
+          ? `水平距離 ${state.horizGap.toFixed(2)}m (${Math.round(state.horizGap*100)}cm)`
+          : `⚠️ 接触超過 ${state.horizGap.toFixed(2)}m`;
+        drawPillTag(ctx, pH.x, pH.y - 12, txt, col);
+      }
+
+      // Project Vertical Offset above Handrail
+      const midVert = [th[0], (bf[1] + th[1]) * 0.5, th[2]];
+      const pV = projectWorldToViewport(midVert, mainVPMat, w, h);
+      if (pV && pV.inBounds) {
+        const sign = state.vertOffset >= 0 ? '+' : '';
+        drawPillTag(ctx, pV.x + 55, pV.y + 14, `手すり高低差 ${sign}${state.vertOffset.toFixed(2)}m`, '#fbbf24');
+      }
+
+      // Project Overhead Wire Clearance if present
+      if (sc.hasWires && state.closestWirePt && state.closestLadderWirePt && state.minWireDist < 6.5) {
+        const midW = [
+          (state.closestWirePt[0] + state.closestLadderWirePt[0]) * 0.5,
+          (state.closestWirePt[1] + state.closestLadderWirePt[1]) * 0.5,
+          (state.closestWirePt[2] + state.closestLadderWirePt[2]) * 0.5
+        ];
+        const pW = projectWorldToViewport(midW, mainVPMat, w, h);
+        if (pW && pW.inBounds) {
+          const wCol = state.minWireDist < 1.2 ? '#ef4444' : '#f97316';
+          drawPillTag(ctx, pW.x, pW.y - 10, `⚡ 電線離隔 ${state.minWireDist.toFixed(2)}m`, wCol);
+        }
+      }
+
+      // Project Target Rescue Person tag
+      const pTgt = projectWorldToViewport([th[0], th[1] + 1.3, th[2] - 0.3], mainVPMat, w, h);
+      if (pTgt && pTgt.inBounds) {
+        drawPillTag(ctx, pTgt.x, pTgt.y - 14, `🆘 救出目標 (${sc.targetFloor}Fベランダ)`, '#4ade80');
+      }
+    }
+
+    // Authentic Morita Rear Turntable Color LCD Monitor Superimpose HUD!
+    function drawMoritaRearLCDHud() {
+      const { ctx, w, h } = syncHudSize(hudLcd);
+      ctx.clearRect(0, 0, w, h);
+      const spec = getSpec();
+
+      // Subtle camera reticle crosshair
+      const cx = w * 0.44, cy = h * 0.54;
+      ctx.strokeStyle = state.nightCamGain ? 'rgba(74, 222, 128, 0.6)' : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 26, cy); ctx.lineTo(cx - 8, cy);
+      ctx.moveTo(cx + 8, cy);  ctx.lineTo(cx + 26, cy);
+      ctx.moveTo(cx, cy - 22); ctx.lineTo(cx, cy - 7);
+      ctx.moveTo(cx, cy + 7);  ctx.lineTo(cx, cy + 22);
+      ctx.stroke();
+
+      // Distance Docking Guide Trapezoid on Camera Feed
+      ctx.strokeStyle = state.horizGap <= 0.48 && state.horizGap >= 0.14 ? '#22c55e' : 'rgba(251, 191, 36, 0.55)';
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(cx - 44, cy - 26, 88, 56);
+      ctx.setLineDash([]);
+
+      // Right-Side Superimpose Panel: Working Radius Envelope Graph + Ultrasonic 4-Sensor Bars
+      const pw = 118;
+      const px = w - pw - 6;
+      const py = 32;
+      const ph = h - 38;
+      ctx.fillStyle = 'rgba(5, 12, 22, 0.80)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '800 9.5px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('超音波接近センサー', px + 7, py + 13);
+
+      const sensors = [
+        { lbl: '前', val: state.sensorFront },
+        { lbl: '下', val: state.sensorBottom },
+        { lbl: '左', val: state.sensorLeft },
+        { lbl: '右', val: state.sensorRight },
+        { lbl: '電線', val: state.minWireDist }
+      ];
+
+      sensors.forEach((s, idx) => {
+        const sy = py + 22 + idx * 15;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 9px monospace';
+        ctx.fillText(s.lbl, px + 6, sy + 7);
+
+        const barX = px + 30, barW = 48, barH = 8;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+        ctx.fillRect(barX, sy, barW, barH);
+
+        const fillFrac = clamp(1.0 - s.val / 3.0, 0.06, 1.0);
+        const col = s.val < 0.30 ? '#ef4444' : (s.val < 1.1 ? '#f59e0b' : '#22c55e');
+        ctx.fillStyle = col;
+        ctx.fillRect(barX, sy, barW * fillFrac, barH);
+
+        ctx.fillStyle = col;
+        ctx.textAlign = 'right';
+        ctx.fillText(s.val > 19 ? '安全' : s.val.toFixed(2) + 'm', px + pw - 5, sy + 7);
+        ctx.textAlign = 'left';
+      });
+
+      // Mini Working-Radius vs Height Safety Diagram at bottom of LCD panel
+      const gy = py + 104;
+      const gh = Math.max(36, ph - 110);
+      const gw = pw - 14;
+      const gx = px + 7;
+      if (gh >= 36) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.strokeRect(gx, gy, gw, gh);
+        // Safe curve arc
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + 4);
+        ctx.quadraticCurveTo(gx + gw * 0.85, gy + 6, gx + gw * 0.92, gy + gh);
+        ctx.stroke();
+
+        // Live basket dot (R, H)
+        const curR = Math.hypot(state.basketPos[0], state.basketPos[2]);
+        const curH = state.basketPos[1];
+        const maxH = spec.maxExt + spec.tipLen + 2;
+        const dotX = gx + clamp(curR / (spec.maxRadius * 1.15), 0, 1) * gw;
+        const dotY = gy + gh - clamp(curH / maxH, 0, 1) * gh;
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + gh);
+        ctx.lineTo(dotX, dotY);
+        ctx.stroke();
+
+        ctx.fillStyle = state.radiusLimitRatio >= 0.95 ? '#ef4444' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Bottom-left LCD Telemetry Strip
+      ctx.fillStyle = 'rgba(4, 10, 20, 0.82)';
+      ctx.fillRect(6, h - 25, px - 12, 19);
+      ctx.fillStyle = state.interlockStop ? '#f87171' : '#38bdf8';
+      ctx.font = '700 10px monospace';
+      ctx.fillText(
+        state.interlockStop
+          ? '⚠️ 接近インターロック自動停止作動'
+          : `CAM:${state.nightCamGain ? '暗視HIGH' : '通常COLOR'}  仰角:${state.elevDeg.toFixed(1)}° 伸長:${state.extLen.toFixed(1)}m`,
+        10, h - 12
+      );
+    }
+
+    function drawSubCaptionHud(cvs, caption) {
+      const { ctx, w, h } = syncHudSize(cvs);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.76)';
+      ctx.fillRect(6, h - 22, w - 12, 17);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 10px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(caption, 11, h - 10);
+    }
+
+    /* =========================================================================
+     * 10. MULTI-VIEWPORT RENDER LOOP & DOM TELEMETRY UPDATES
+     * ========================================================================= */
+    const vpMainEl = document.getElementById('vp-main');
+    const vpLcdEl  = document.getElementById('vp-sub-lcd');
+    const vpBaseEl = document.getElementById('vp-sub-base');
+    const vpCrewEl = document.getElementById('vp-sub-crew');
+
+    const matVPMain = mat4Identity();
+    const matVPLcd  = mat4Identity();
+    const matVPBase = mat4Identity();
+    const matVPCrew = mat4Identity();
+
+    function renderViewportDom(domEl, camMode, outVPMat, isNightCam, showGuides) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = domEl.getBoundingClientRect();
+      if (rect.width < 4 || rect.height < 4) return;
+
+      const x = Math.max(0, Math.round(rect.left * dpr));
+      const y = Math.max(0, Math.round((window.innerHeight - rect.bottom) * dpr));
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+
+      gl.viewport(x, y, w, h);
+      gl.scissor(x, y, w, h);
+
+      const env = getEnvLighting();
+      if (isNightCam) {
+        gl.clearColor(0.02, 0.09, 0.04, 1.0);
+      } else {
+        gl.clearColor(env.sky[0], env.sky[1], env.sky[2], 1.0);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const camEye = buildCameraVP(camMode, rect.width / rect.height, outVPMat);
+      render3DScene(outVPMat, camEye, isNightCam, showGuides);
+    }
+
+    function updateTelemetryDOM() {
+      const spec = getSpec();
+      const curR = Math.hypot(state.basketPos[0], state.basketPos[2]);
+      const curH = state.basketPos[1];
+
+      document.getElementById('val-elev').textContent = `${state.elevDeg.toFixed(1)}°`;
+      const totalL = state.extLen + spec.tipLen;
+      document.getElementById('val-ext').textContent = spec.tipLen > 0
+        ? `${state.extLen.toFixed(1)}m (+${spec.tipLen}m)`
+        : `${totalL.toFixed(1)} m`;
+      document.getElementById('val-slew-artic').textContent = spec.kind === 'straight'
+        ? `${state.slewDeg.toFixed(1)}° / 直進`
+        : `${state.slewDeg.toFixed(1)}° / ${state.articDeg.toFixed(0)}°`;
+      document.getElementById('val-hr').textContent = `${curH.toFixed(1)}m / ${curR.toFixed(1)}m`;
+
+      const ilEl = document.getElementById('status-interlock');
+      if (state.interlockStop && state.interlockOn) {
+        ilEl.textContent = '🛑 接近限界インターロック自動停止（後退/起仰のみ可）';
+        ilEl.style.color = '#f87171';
+      } else if (state.cabLockActive) {
+        ilEl.textContent = '⚠️ キャブ保護インターロック作動中';
+        ilEl.style.color = '#fbbf24';
+      } else if (state.radiusLimitRatio >= 0.98) {
+        ilEl.textContent = '⚠️ 最大作業半径リミット到達';
+        ilEl.style.color = '#f87171';
+      } else if (state.interlockSlow && state.interlockOn) {
+        ilEl.textContent = '⚡ 超音波近接検知・自動微速制御 (38%)';
+        ilEl.style.color = '#fbbf24';
+      } else {
+        ilEl.textContent = '● 安全領域内・ジャイロ水平保持正常';
+        ilEl.style.color = '#4ade80';
+      }
+
+      // Clearance Mini Card (hidden during Blind Mode until debrief!)
+      const isBlind = (state.role === 'base_blind' && state.mainCamMode === 'base');
+      document.getElementById('clearance-card').style.display = isBlind ? 'none' : 'block';
+      document.getElementById('blind-notice').style.display = isBlind ? 'block' : 'none';
+
+      if (!isBlind) {
+        const hEl = document.getElementById('cm-horiz');
+        hEl.textContent = `${state.horizGap.toFixed(2)} m (${Math.round(state.horizGap * 100)} cm)`;
+        hEl.style.color = (state.horizGap >= 0.14 && state.horizGap <= 0.48) ? '#4ade80' : (state.horizGap < 0.14 ? '#f87171' : '#38bdf8');
+
+        const vEl = document.getElementById('cm-vert');
+        vEl.textContent = `${state.vertOffset >= 0 ? '+' : ''}${state.vertOffset.toFixed(2)} m`;
+        vEl.style.color = (state.vertOffset >= 0.03 && state.vertOffset <= 0.35) ? '#4ade80' : '#fbbf24';
+
+        const lEl = document.getElementById('cm-lat');
+        lEl.textContent = `${state.latOffset >= 0 ? '右+' : '左'}${state.latOffset.toFixed(2)} m`;
+        lEl.style.color = Math.abs(state.latOffset) <= 0.42 ? '#4ade80' : '#fbbf24';
+
+        document.getElementById('cm-min-obs').textContent = `${state.minWallDist.toFixed(2)} m`;
+        document.getElementById('cm-wire').textContent = state.minWireDist > 50 ? 'なし' : `${state.minWireDist.toFixed(2)} m`;
+
+        const docked = (
+          state.horizGap >= 0.14 && state.horizGap <= 0.48 &&
+          state.vertOffset >= 0.03 && state.vertOffset <= 0.35 &&
+          Math.abs(state.latOffset) <= 0.42
+        );
+        const badge = document.getElementById('cm-dock-badge');
+        badge.textContent = docked ? '✅ 架梯適正位置！' : '接近調整中';
+        badge.style.color = docked ? '#4ade80' : '#fbbf24';
+      }
+    }
+
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      // Resize full-window WebGL canvas if needed
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.round(window.innerWidth * dpr);
+      const ch = Math.round(window.innerHeight * dpr);
+      if (glCanvas.width !== cw || glCanvas.height !== ch) {
+        glCanvas.width = cw;
+        glCanvas.height = ch;
+      }
+
+      updateKinematicsAndSensors(dt);
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.SCISSOR_TEST);
+
+      // Clear background behind UI gaps
+      gl.viewport(0, 0, cw, ch);
+      gl.scissor(0, 0, cw, ch);
+      gl.clearColor(0.027, 0.043, 0.07, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const isBlind = (state.role === 'base_blind' && state.mainCamMode === 'base');
+      const showGuidesMain = !isBlind;
+
+      // 1) Render Main Large 3D Viewport
+      renderViewportDom(vpMainEl, state.mainCamMode, matVPMain, false, showGuidesMain);
+
+      // 2) Render Sub-Monitor 1: Rear Operator LCD Monitor (Basket Camera + Optional Night High-Gain)
+      const useNightGain = state.nightCamGain || ((state.env === 'night' || state.env === 'fire') && state.nightCamGain);
+      renderViewportDom(vpLcdEl, 'lcd', matVPLcd, useNightGain, false);
+
+      // 3) Render Sub-Monitor 2: Rear Turntable Operator Looking-Up View
+      renderViewportDom(vpBaseEl, 'base', matVPBase, false, false);
+
+      // 4) Render Sub-Monitor 3: Basket Crew 1st-Person View
+      renderViewportDom(vpCrewEl, 'crew', matVPCrew, false, false);
+
+      gl.disable(gl.SCISSOR_TEST);
+
+      // Update 2D Vector HUDs & Telemetry
+      drawMain3DHud(matVPMain, state.mainCamMode);
+      drawMoritaRearLCDHud();
+      drawSubCaptionHud(hudBase, `見上げ距離 ${(Math.hypot(state.extLen, 1)).toFixed(1)}m（奥行き死角の体感）`);
+      drawSubCaptionHud(hudCrew, `目標手すりまで ${(state.horizGap * 100).toFixed(0)} cm ／ 揺れ ${(Math.hypot(state.swayElevDeg, state.swaySlewDeg)*25).toFixed(0)} mm`);
+      updateTelemetryDOM();
+    }
+
+    /* =========================================================================
+     * 11. USER CONTROLS: DUAL JOYSTICKS, ORBIT DRAG, KEYBOARD & SCENARIO SETUP
+     * ========================================================================= */
+    function bindJoystick(padId, knobId, onMove) {
+      const pad = document.getElementById(padId);
+      const knob = document.getElementById(knobId);
+      let dragging = false;
+
+      function updateFromEvent(e) {
+        const rect = pad.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.36;
+        let dx = (e.clientX - cx) / maxR;
+        let dy = (e.clientY - cy) / maxR;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 1.0) { dx /= mag; dy /= mag; }
+        knob.style.transform = `translate(calc(-50% + ${dx * maxR}px), calc(-50% + ${dy * maxR}px))`;
+        onMove(dx, dy);
+      }
+
+      function resetStick() {
+        dragging = false;
+        knob.style.transform = 'translate(-50%, -50%)';
+        onMove(0, 0);
+      }
+
+      pad.addEventListener('pointerdown', (e) => {
+        ensureAudio();
+        dragging = true;
+        pad.setPointerCapture(e.pointerId);
+        updateFromEvent(e);
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (dragging) updateFromEvent(e);
+      });
+      pad.addEventListener('pointerup', resetStick);
+      pad.addEventListener('pointercancel', resetStick);
+    }
+
+    bindJoystick('joy-left', 'knob-left', (x, y) => {
+      state.joyLX = x;
+      state.joyLY = y;
+    });
+
+    bindJoystick('joy-right', 'knob-right', (x, y) => {
+      state.joyRX = x;
+      state.joyRY = y;
+    });
+
+    // Keyboard WASD + Arrow keys + Space emergency stop
+    const keysDown = new Set();
+    function recomputeKeyboardAxes() {
+      state.kbdLY = (keysDown.has('KeyW') ? 0.85 : 0) + (keysDown.has('KeyS') ? -0.85 : 0);
+      state.kbdLX = (keysDown.has('KeyD') ? 0.85 : 0) + (keysDown.has('KeyA') ? -0.85 : 0);
+      state.kbdRY = (keysDown.has('ArrowUp') ? 0.85 : 0) + (keysDown.has('ArrowDown') ? -0.85 : 0);
+      state.kbdRX = (keysDown.has('ArrowRight') ? 0.85 : 0) + (keysDown.has('ArrowLeft') ? -0.85 : 0);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (e.code === 'Space') {
+        state.velElev = 0; state.velExt = 0; state.velSlew = 0; state.velArtic = 0;
+        state.cmdTimer = 0;
+        playTone(620, 0.12, 'triangle', 0.07);
+        return;
+      }
+      keysDown.add(e.code);
+      recomputeKeyboardAxes();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.code);
+      recomputeKeyboardAxes();
+    });
+
+    // Main 3D Viewport Mouse/Touch Orbit & Zoom
+    let orbitDragging = false, lastMX = 0, lastMY = 0;
+    vpMainEl.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') || e.target.closest('.intercom-banner') || e.target.closest('.clearance-mini-card')) return;
+      ensureAudio();
+      if (state.mainCamMode !== 'side' && state.mainCamMode !== 'diag') return;
+      orbitDragging = true;
+      lastMX = e.clientX; lastMY = e.clientY;
+      vpMainEl.setPointerCapture(e.pointerId);
+    });
+    vpMainEl.addEventListener('pointermove', (e) => {
+      if (!orbitDragging) return;
+      const dx = e.clientX - lastMX;
+      const dy = e.clientY - lastMY;
+      lastMX = e.clientX; lastMY = e.clientY;
+      state.orbitYaw -= dx * 0.0065;
+      state.orbitPitch = clamp(state.orbitPitch + dy * 0.0055, -0.05, 1.25);
+    });
+    vpMainEl.addEventListener('pointerup', () => { orbitDragging = false; });
+    vpMainEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.orbitDist = clamp(state.orbitDist + e.deltaY * 0.025, 7.0, 68.0);
+    }, { passive: false });
+
+    // Camera Mode Buttons
+    function setMainCamMode(mode) {
+      state.mainCamMode = mode;
+      const sc = getScenario();
+      const targetH = (sc.targetFloor - 1) * 3.3 + 1.1;
+      if (mode === 'side') {
+        // Pure cross-section side view (-X looking right across the gap between Truck & Building!)
+        state.orbitYaw = -88 * DEG2RAD;
+        state.orbitPitch = 5 * DEG2RAD;
+        state.orbitDist = clamp(22 + targetH * 0.78, 24, 58);
+        state.orbitTarget = [sc.targetBayX * 0.35, targetH * 0.52, sc.buildingZ * 0.50];
+      } else if (mode === 'diag') {
+        state.orbitYaw = -42 * DEG2RAD;
+        state.orbitPitch = 19 * DEG2RAD;
+        state.orbitDist = clamp(24 + targetH * 0.72, 26, 60);
+        state.orbitTarget = [sc.targetBayX * 0.35, targetH * 0.52, sc.buildingZ * 0.48];
+      }
+
+      const titles = {
+        side: 'メイン3D空間クリアランス断面ビュー（建物の間・電線離隔・移動軌跡を立体可視化）',
+        diag: 'メイン3D斜め俯瞰ビュー（ドラッグで自由360°回転／ホイールでズーム）',
+        basket_close: 'バスケット〜ベランダ近接3Dクリアランス拡大ビュー',
+        base: '車両後部・基部主操作席 機関員見上げ実視界（下から見上げた奥行き死角の再現）',
+        crew: 'バスケット搭乗隊員 一人称アイレベル視界（ベランダ着岸＆誘導視点）'
+      };
+      document.getElementById('lbl-main-vp').textContent = titles[mode];
+
+      ['side', 'diag', 'basket-close', 'base-main', 'crew-main'].forEach((k) => {
+        document.getElementById('btn-cam-' + k).classList.remove('active');
+      });
+      const mapBtn = { side: 'side', diag: 'diag', basket_close: 'basket-close', base: 'base-main', crew: 'crew-main' };
+      document.getElementById('btn-cam-' + mapBtn[mode]).classList.add('active');
+    }
+
+    document.getElementById('btn-cam-side').addEventListener('click', () => setMainCamMode('side'));
+    document.getElementById('btn-cam-diag').addEventListener('click', () => setMainCamMode('diag'));
+    document.getElementById('btn-cam-basket-close').addEventListener('click', () => setMainCamMode('basket_close'));
+    document.getElementById('btn-cam-base-main').addEventListener('click', () => setMainCamMode('base'));
+    document.getElementById('btn-cam-crew-main').addEventListener('click', () => setMainCamMode('crew'));
+
+    vpBaseEl.addEventListener('click', () => setMainCamMode('base'));
+    vpCrewEl.addEventListener('click', () => setMainCamMode('crew'));
+
+    document.getElementById('btn-toggle-laser').addEventListener('click', (e) => {
+      state.showLaserAndTrail = !state.showLaserAndTrail;
+      e.currentTarget.classList.toggle('active', state.showLaserAndTrail);
+    });
+
+    // Environment Day / Dusk / Night / Night-Fire Buttons
+    function setEnvironment(envKey) {
+      state.env = envKey;
+      ['day', 'dusk', 'night', 'fire'].forEach((k) => {
+        document.getElementById('btn-env-' + k).classList.toggle('active', k === envKey);
+      });
+      if (envKey === 'night' || envKey === 'fire') {
+        state.searchlightOn = true;
+        document.getElementById('btn-searchlight').classList.add('active-amber');
+        document.getElementById('btn-searchlight').textContent = '🔦 投光器 ON';
+      }
+    }
+    document.getElementById('btn-env-day').addEventListener('click', () => setEnvironment('day'));
+    document.getElementById('btn-env-dusk').addEventListener('click', () => setEnvironment('dusk'));
+    document.getElementById('btn-env-night').addEventListener('click', () => setEnvironment('night'));
+    document.getElementById('btn-env-fire').addEventListener('click', () => setEnvironment('fire'));
+
+    // Role Selection (Study 3D vs Blind Real Practice vs Basket Crew Spotter)
+    document.getElementById('sel-role').addEventListener('change', (e) => {
+      state.role = e.target.value;
+      if (state.role === 'base_blind') {
+        setMainCamMode('base');
+        speakIntercom('実戦ブラインド訓練開始！下からの視界と後部モニター、私の誘導だけでベランダへ着岸させてください！', 'ブラインド訓練', true);
+      } else if (state.role === 'basket_spotter') {
+        setMainCamMode('crew');
+        speakIntercom('バスケット搭乗隊員モード！右下の口頭誘導ボタンで下部機関員へ指示を出すか、先端レバーで微調整してください！', '搭乗員モード', true);
+      } else {
+        setMainCamMode('side');
+      }
+    });
+
+    // Load Scenario & Truck
+    function applyScenario(scKey, switchRecTruck = true) {
+      state.scenarioKey = scKey;
+      const sc = SCENARIOS[scKey];
+      if (switchRecTruck) {
+        state.truckKey = sc.recTruck;
+        document.getElementById('sel-truck').value = sc.recTruck;
+      }
+      const spec = getSpec();
+      state.elevDeg = clamp(sc.initElev, spec.minElev, spec.maxElev);
+      state.extLen  = clamp(sc.initExt, spec.minExt, spec.maxExt);
+      state.slewDeg = sc.initSlew;
+      state.articDeg = spec.kind === 'straight' ? 0 : clamp(sc.initArtic, spec.minArtic, spec.maxArtic);
+
+      state.velElev = 0; state.velExt = 0; state.velSlew = 0; state.velArtic = 0;
+      state.swayElevDeg = 0; state.swayElevVel = 0; state.swaySlewDeg = 0; state.swaySlewVel = 0;
+      state.cmdTimer = 0;
+      state.trail = [];
+      state.startTime = performance.now();
+      state.minRecordedClearance = 99.0;
+      state.collisionCount = 0;
+      state.maxSwayRecorded = 0;
+      state.lastSpokenCode = '';
+
+      document.getElementById('lbl-artic-cap').textContent =
+        spec.kind === 'straight' ? '直進車（屈折なし）' : '屈折軸 有効';
+
+      setEnvironment(sc.env);
+      if (state.role === 'base_blind') {
+        setMainCamMode('base');
+      } else if (state.role === 'basket_spotter') {
+        setMainCamMode('crew');
+      } else {
+        setMainCamMode('side');
+      }
+
+      speakIntercom(`目標、${sc.targetFloor}階ベランダ要救助者1名！安全領域とクリアランスを確認し架梯開始！`, '訓練開始', true);
+    }
+
+    document.getElementById('sel-scenario').addEventListener('change', (e) => {
+      applyScenario(e.target.value, true);
+    });
+
+    document.getElementById('sel-truck').addEventListener('change', (e) => {
+      state.truckKey = e.target.value;
+      applyScenario(state.scenarioKey, false);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      applyScenario(state.scenarioKey, false);
+    });
+
+    // Console Switch Toggles
+    document.getElementById('btn-turtle').addEventListener('click', (e) => {
+      state.turtleMode = !state.turtleMode;
+      e.currentTarget.classList.toggle('active', state.turtleMode);
+      e.currentTarget.textContent = state.turtleMode ? '🐢 微速モード ON (30%)' : '🐢 微速モード OFF';
+    });
+
+    document.getElementById('btn-damping').addEventListener('click', (e) => {
+      state.dampingOn = !state.dampingOn;
+      e.currentTarget.classList.toggle('active', state.dampingOn);
+      e.currentTarget.textContent = state.dampingOn ? '🌊 制振制御 ON' : '🌊 制振制御 OFF(揺れ大)';
+    });
+
+    document.getElementById('btn-searchlight').addEventListener('click', (e) => {
+      state.searchlightOn = !state.searchlightOn;
+      e.currentTarget.classList.toggle('active-amber', state.searchlightOn);
+      e.currentTarget.textContent = state.searchlightOn ? '🔦 投光器 ON' : '🔦 投光器 OFF';
+    });
+
+    document.getElementById('btn-interlock-ovr').addEventListener('click', (e) => {
+      state.interlockOn = !state.interlockOn;
+      e.currentTarget.classList.toggle('active-red', !state.interlockOn);
+      e.currentTarget.textContent = state.interlockOn ? '🛡️ 接近自動停止 ON' : '⚠️ 自動停止 解除中';
+    });
+
+    document.getElementById('btn-assist-line').addEventListener('click', (e) => {
+      state.linearAssistOn = !state.linearAssistOn;
+      e.currentTarget.classList.toggle('active', state.linearAssistOn);
+      e.currentTarget.textContent = state.linearAssistOn ? '📐 水平連動補助 ON' : '📐 水平連動補助 OFF';
+    });
+
+    document.getElementById('btn-night-cam').addEventListener('click', (e) => {
+      state.nightCamGain = !state.nightCamGain;
+      e.currentTarget.classList.toggle('active', state.nightCamGain);
+    });
+
+    document.getElementById('btn-voice-toggle').addEventListener('click', (e) => {
+      state.audioOn = !state.audioOn;
+      if (!state.audioOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      e.currentTarget.classList.toggle('active', state.audioOn);
+      e.currentTarget.textContent = state.audioOn ? '🔊 音声ON' : '🔇 音声OFF';
+    });
+
+    document.getElementById('btn-invert-y').addEventListener('click', (e) => {
+      state.invertLeftY = !state.invertLeftY;
+      e.currentTarget.textContent = state.invertLeftY ? '奥で起仰(反転)' : '引いて起仰(標準)';
+      document.getElementById('lbl-joy-l-top').textContent = state.invertLeftY ? '起仰(上げ)' : '倒伏(下げ)';
+      document.getElementById('lbl-joy-l-bot').textContent = state.invertLeftY ? '倒伏(下げ)' : '起仰(上げ)';
+    });
+
+    // Basket Spotter Verbal Induction Buttons -> AI Base Operator Compound Response!
+    document.querySelectorAll('.spotter-cmd-grid button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ensureAudio();
+        const cmd = btn.getAttribute('data-cmd');
+        state.cmdVec = { dUp: 0, dFwd: 0, dRight: 0, dArtic: 0 };
+        if (cmd === 'stop') {
+          state.cmdTimer = 0;
+          state.velElev = 0; state.velExt = 0; state.velSlew = 0; state.velArtic = 0;
+          speakIntercom('停止！！よし、下部機関員了解、全軸ロック！', '停止指示', true);
+          return;
+        }
+        const map = {
+          up:    { t: 0.75, v: { dUp: 0.9, dFwd: 0, dRight: 0, dArtic: 0 }, msg: '起仰30センチ！…下部了解、上げる！' },
+          down:  { t: 0.75, v: { dUp: -0.9, dFwd: 0, dRight: 0, dArtic: 0 }, msg: '倒伏30センチ！…下部了解、下げる！' },
+          fwd1:  { t: 1.35, v: { dUp: 0.0, dFwd: 1.0, dRight: 0, dArtic: 0 }, msg: '水平直進1メートル！…下部了解、倒伏＋伸梯連動！' },
+          fwd03: { t: 0.55, v: { dUp: 0.0, dFwd: 0.65, dRight: 0, dArtic: 0 }, msg: '微速前進25センチ！…下部了解、微速アプローチ！' },
+          back:  { t: 0.85, v: { dUp: 0.0, dFwd: -0.9, dRight: 0, dArtic: 0 }, msg: '後退50センチ！…下部了解、縮梯退避！' },
+          left:  { t: 0.60, v: { dUp: 0.0, dFwd: 0, dRight: -0.7, dArtic: 0 }, msg: '左旋回30センチ！…下部了解！' },
+          right: { t: 0.60, v: { dUp: 0.0, dFwd: 0, dRight: 0.7, dArtic: 0 }, msg: '右旋回30センチ！…下部了解！' },
+          artic: { t: 0.80, v: { dUp: 0.0, dFwd: 0, dRight: 0, dArtic: 0.7 }, msg: '先端屈折10度下げ！…下部了解！' }
+        };
+        const m = map[cmd];
+        if (m) {
+          state.cmdVec = m.v;
+          state.cmdTimer = m.t;
+          speakIntercom(m.msg, '誘導応答', true);
+        }
+      });
+    });
+
+    /* =========================================================================
+     * 12. DOCKING EVALUATION & 3D SPATIAL DEBRIEF REPORT
+     * ========================================================================= */
+    function openEvaluationModal() {
+      const elapsedSec = ((performance.now() - state.startTime) / 1000).toFixed(1);
+      const hErr = Math.abs(state.horizGap - 0.28); // ideal 28cm in front of handrail
+      const vErr = Math.abs(state.vertOffset - 0.16); // ideal +16cm above handrail
+      const lErr = Math.abs(state.latOffset);
+
+      let score = 100;
+      score -= Math.min(38, hErr * 32);
+      score -= Math.min(25, vErr * 28);
+      score -= Math.min(20, lErr * 18);
+      score -= state.collisionCount * 12;
+      if (state.horizGap < 0.08) score -= 20; // dangerously close / touched railing
+      if (state.vertOffset < -0.02) score -= 18; // below railing top
+      score = Math.round(clamp(score, 10, 100));
+
+      let rank = 'S（熟練機関員レベル：理想的な空間把握と微速着岸）';
+      if (score < 90) rank = 'A（良好：安全クリアランスを確保して架梯成功）';
+      if (score < 76) rank = 'B（要微調整：手すりとの距離または高さに改善余地あり）';
+      if (score < 58) rank = 'C（再訓練推奨：3D断面ビューでアプローチ軌跡を確認しましょう）';
+
+      document.getElementById('eval-score').textContent = `${score} 点`;
+      document.getElementById('eval-score').style.color = score >= 80 ? '#4ade80' : (score >= 60 ? '#fbbf24' : '#f87171');
+      document.getElementById('eval-rank').textContent = '評価ランク：' + rank;
+
+      const rows = [
+        {
+          name: 'ベランダ手すり前方クリアランス',
+          val: `${(state.horizGap * 100).toFixed(0)} cm`,
+          std: '15 cm 〜 45 cm（理想 28 cm）',
+          ok: state.horizGap >= 0.14 && state.horizGap <= 0.48
+        },
+        {
+          name: 'バスケット底面〜手すり上端 高低差',
+          val: `${state.vertOffset >= 0 ? '+' : ''}${(state.vertOffset * 100).toFixed(0)} cm`,
+          std: '+5 cm 〜 +30 cm（乗り移り安全高）',
+          ok: state.vertOffset >= 0.03 && state.vertOffset <= 0.35
+        },
+        {
+          name: '救出開口部 左右センター誤差',
+          val: `${(Math.abs(state.latOffset) * 100).toFixed(0)} cm`,
+          std: '±40 cm 以内',
+          ok: Math.abs(state.latOffset) <= 0.42
+        },
+        {
+          name: '接近停止作動・電線/障害物離隔',
+          val: `自動停止 ${state.collisionCount}回 ／ 最小離隔 ${state.minRecordedClearance.toFixed(2)}m`,
+          std: '自動停止 0回・電線離隔 1.2m以上',
+          ok: state.collisionCount === 0
+        },
+        {
+          name: '最大梯体揺れ幅 ／ 所要時間',
+          val: `${(state.maxSwayRecorded * 100).toFixed(1)} cm ／ ${elapsedSec} 秒`,
+          std: '軟始動・軟停止による低振動操作',
+          ok: state.maxSwayRecorded < 0.35
+        }
+      ];
+
+      const tbody = document.getElementById('eval-tbody');
+      tbody.innerHTML = rows.map((r) => `
+        <tr>
+          <td>${r.name}</td>
+          <td style="font-family:var(--font-mono); font-weight:800;">${r.val}</td>
+          <td style="color:var(--text-muted);">${r.std}</td>
+          <td style="font-weight:800; color:${r.ok ? '#4ade80' : '#fbbf24'};">${r.ok ? '◎ 適正' : '△ 要確認'}</td>
+        </tr>
+      `).join('');
+
+      let advice = '';
+      if (state.horizGap > 0.50) {
+        advice = '💡 【空間ギャップ講評】下から見上げると近く見えますが、実際にはベランダ手すりまでまだ ' + (state.horizGap*100).toFixed(0) + 'cm 空いています。「倒伏(下げ)＋伸梯(伸ばし)」を微速モードで同時に入れ、3D軌跡ラインが水平に伸びる感覚を掴みましょう。';
+      } else if (state.vertOffset < 0.03) {
+        advice = '💡 【空間ギャップ講評】バスケット底面が手すり上端より低くなっています。単なる「伸梯」だけでは斜め上へ上がり、「倒伏」だけでは円弧を描いて壁に近づきながら下がります。最終1.5mでは後部モニターの距離バーと隊員の「上げ／下げ」誘導を優先してください。';
+      } else {
+        advice = '💡 【空間ギャップ講評】基部での複合レバー操作と建物クリアランスが高精度に一致しています！「🔍 3D空間軌跡を真横から確認する」を押すと、今のアプローチ軌道（オレンジ色3Dライン）を横断面から立体検証できます。夜間火災や54m級にも挑戦してください。';
+      }
+      document.getElementById('eval-advice').textContent = advice;
+      document.getElementById('eval-modal').classList.add('open');
+    }
+
+    document.getElementById('btn-evaluate').addEventListener('click', openEvaluationModal);
+    document.getElementById('btn-eval-inspect').addEventListener('click', () => {
+      document.getElementById('eval-modal').classList.remove('open');
+      state.showLaserAndTrail = true;
+      document.getElementById('btn-toggle-laser').classList.add('active');
+      setMainCamMode('side');
+    });
+    document.getElementById('btn-eval-retry').addEventListener('click', () => {
+      document.getElementById('eval-modal').classList.remove('open');
+      applyScenario(state.scenarioKey, false);
+    });
+
+    // Source Code Viewer & 1-Click HTML Download
+    function getCleanHtmlSource() {
+      const clone = document.documentElement.cloneNode(true);
+      ['code-modal', 'eval-modal'].forEach((id) => {
+        const el = clone.querySelector('#' + id);
+        if (el) el.classList.remove('open');
+      });
+      const ta = clone.querySelector('#code-textarea');
+      if (ta) { ta.textContent = ''; ta.value = ''; }
+      const st = clone.querySelector('#lbl-code-status');
+      if (st) st.textContent = '';
+      return '<!DOCTYPE html>\n' + clone.outerHTML;
+    }
+
+    document.getElementById('btn-open-code').addEventListener('click', () => {
+      const src = getCleanHtmlSource();
+      const ta = document.getElementById('code-textarea');
+      ta.value = src;
+      document.getElementById('lbl-code-status').textContent = `全 ${src.split('\n').length} 行 ／ ${(src.length / 1024).toFixed(1)} KB`;
+      document.getElementById('code-modal').classList.add('open');
+    });
+
+    document.getElementById('btn-code-close').addEventListener('click', () => {
+      document.getElementById('code-modal').classList.remove('open');
+    });
+
+    document.getElementById('btn-dl-html').addEventListener('click', () => {
+      const src = getCleanHtmlSource();
+      const blob = new Blob([src], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'モリタ梯子車_3D空間クリアランス_バスケット誘導シミュレーター.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      document.getElementById('lbl-code-status').textContent = '✅ HTMLファイルをダウンロードしました！';
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', async () => {
+      const src = getCleanHtmlSource();
+      const ta = document.getElementById('code-textarea');
+      ta.value = src;
+      ta.select();
+      try {
+        await navigator.clipboard.writeText(src);
+      } catch (e) {
+        document.execCommand('copy');
+      }
+      document.getElementById('lbl-code-status').textContent = '✅ 全HTMLコードをクリップボードにコピーしました！';
+    });
+
+    // Boot Simulator
+    applyScenario('sc1', true);
+    requestAnimationFrame(animate);
+  })();
+  </script>
+</body>
+</html>
