@@ -959,6 +959,40 @@
       justify-content: space-between;
     }
 
+    .ic-pin {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: #15803d;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4);
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+    }
+
+    .preset-card {
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      border-radius: var(--radius-md);
+      padding: 10px 11px;
+      margin-bottom: 12px;
+    }
+
+    .preset-badge {
+      display: inline-block;
+      background: #d97706;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
     .station-pin {
       width: 24px;
       height: 24px;
@@ -1280,6 +1314,26 @@
 
       <!-- TAB 1: Vehicles -->
       <section id="panel-vehicles" class="tab-panel active" role="tabpanel" aria-labelledby="tab-vehicles">
+        <div class="preset-card">
+          <h2 class="section-title" style="margin-bottom:5px;">
+            <span>協議プリセット（R9無線更新・3拠点移動案）</span>
+            <span id="preset-status-badge" class="preset-badge">現状</span>
+          </h2>
+          <p class="hint-text" style="margin:0 0 7px; color:#78350f;">西7t→北分署（スマートIC）／北高所→中本署（特火係）／中10t→西本署（液状化対策）を現状とワンクリック比較できます。</p>
+          <div class="btn-row" style="margin-bottom:5px;">
+            <button type="button" id="btn-preset-tank-cur" class="btn btn-sm">現状：水槽車4台</button>
+            <button type="button" id="btn-preset-tank-prop" class="btn btn-sm btn-primary">提案案：水槽車4台</button>
+          </div>
+          <div class="btn-row" style="margin-bottom:5px;">
+            <button type="button" id="btn-preset-ladder-cur" class="btn btn-sm">現状：高所系5台</button>
+            <button type="button" id="btn-preset-ladder-prop" class="btn btn-sm btn-blue">提案案：高所系5台</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-preset-ic-disaster" class="btn btn-sm">スマートICに災害点を立てる</button>
+            <button type="button" id="btn-preset-apply-only" class="btn btn-sm">提案配置のみ適用</button>
+          </div>
+        </div>
+
         <div class="section-card">
           <h2 class="section-title">
             <span>車種フィルタ</span>
@@ -1525,6 +1579,10 @@
             <input type="checkbox" id="chk-layer-stations" checked style="accent-color:#0f172a; width:16px; height:16px;">
             <span>既存10庁舎の固定マーク</span>
           </label>
+          <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; margin-bottom:6px; cursor:pointer;">
+            <input type="checkbox" id="chk-layer-ics" checked style="accent-color:#15803d; width:16px; height:16px;">
+            <span>高速道路IC目印（岡崎北スマートIC・岡崎IC）</span>
+          </label>
           <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; cursor:pointer;">
             <input type="checkbox" id="chk-layer-trails" checked style="accent-color:#d97706; width:16px; height:16px;">
             <span>移動した車両と元庁舎の接続点線</span>
@@ -1597,6 +1655,10 @@
         <div class="legend-row">
           <span class="legend-swatch" style="background:#b45309; border-radius:3px;"></span>
           <span>消防団車両（21団・111台）</span>
+        </div>
+        <div class="legend-row">
+          <span class="legend-swatch" style="background:#15803d; border-radius:3px;"></span>
+          <span>東名高速IC（岡崎北スマートIC・岡崎IC）</span>
         </div>
         <div class="legend-row">
           <span class="legend-swatch" style="background:#0f172a; border-radius:3px;"></span>
@@ -1761,6 +1823,12 @@
     ];
 
     const STATION_MAP = Object.fromEntries(STATIONS.map(s => [s.id, s]));
+
+    // Expressway IC Reference Landmarks
+    const HIGHWAY_ICS = [
+      { id: 'ic-okazaki-kita', name: '岡崎北スマートIC', note: '東名高速（西阿知波・東阿知波町付近／北分署管轄・無水利区間入口）', lat: 34.9949, lng: 137.1833 },
+      { id: 'ic-okazaki', name: '岡崎IC', note: '東名高速（大平町／東消防署本署付近）', lat: 34.94335, lng: 137.19900 }
+    ];
 
     // Embedded Fire Brigade Vehicles from 0630.pdf p.42-49 (21 brigades, 111 vehicles)
     const BRIGADE_VEHICLES_RAW = [{"id":"dan-1","dan":"広幡消防団","name":"広幡団1部","fullName":"広幡消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H18.2","addr":"伊賀町","lat":34.96975,"lng":137.16918},{"id":"dan-2","dan":"広幡消防団","name":"広幡団2部","fullName":"広幡消防団 第2部","type":"小型動力ポンプ積載車","year":"H15.10","addr":"六供町","lat":34.96448,"lng":137.1678},{"id":"dan-3","dan":"広幡消防団","name":"広幡団3部","fullName":"広幡消防団 第3部","type":"小型動力ポンプ付積載車(B-2級)","year":"R8.2","addr":"井田町","lat":34.97748,"lng":137.17644},{"id":"dan-4","dan":"広幡消防団","name":"広幡団4部","fullName":"広幡消防団 第4部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"真伝町","lat":34.98179,"lng":137.1852},{"id":"dan-5","dan":"広幡消防団","name":"広幡団5部","fullName":"広幡消防団 第5部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"伊賀町","lat":34.96975,"lng":137.16618},{"id":"dan-6","dan":"広幡消防団","name":"広幡団6部","fullName":"広幡消防団 第6部","type":"小型動力ポンプ付積載車(B-2級)","year":"H20.1","addr":"松本町","lat":34.96405,"lng":137.16174},{"id":"dan-7","dan":"広幡消防団","name":"広幡団7部","fullName":"広幡消防団 第7部","type":"軽積載車","year":"R6.2","addr":"日名本町","lat":34.96782,"lng":137.14893},{"id":"dan-8","dan":"連尺消防団","name":"連尺団1部","fullName":"連尺消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"R7.3","addr":"康生通西3丁目","lat":34.95861,"lng":137.16055},{"id":"dan-9","dan":"連尺消防団","name":"連尺団2部","fullName":"連尺消防団 第2部","type":"小型動力ポンプ付積載車(B-2級)","year":"H17.10","addr":"八帖町","lat":34.95761,"lng":137.15091},{"id":"dan-10","dan":"連尺消防団","name":"連尺団3部","fullName":"連尺消防団 第3部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"板屋町","lat":34.95352,"lng":137.15498},{"id":"dan-11","dan":"連尺消防団","name":"連尺団4部","fullName":"連尺消防団 第4部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"八帖北町","lat":34.9623,"lng":137.15355},{"id":"dan-12","dan":"梅園消防団","name":"梅園団1部","fullName":"梅園消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H17.10","addr":"稲熊町","lat":34.96777,"lng":137.18387},{"id":"dan-13","dan":"梅園消防団","name":"梅園団2部","fullName":"梅園消防団 第2部","type":"小型動力ポンプ積載車","year":"H17.3","addr":"六地蔵町1丁目","lat":34.95648,"lng":137.16745},{"id":"dan-14","dan":"梅園消防団","name":"梅園団3部","fullName":"梅園消防団 第3部","type":"小型動力ポンプ積載車","year":"H15.10","addr":"稲熊町","lat":34.96777,"lng":137.18087},{"id":"dan-15","dan":"根石消防団","name":"根石団1部","fullName":"根石消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H19.1","addr":"中町","lat":34.95845,"lng":137.18053},{"id":"dan-16","dan":"根石消防団","name":"根石団2部","fullName":"根石消防団 第2部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"欠町","lat":34.9549,"lng":137.19222},{"id":"dan-17","dan":"根石消防団","name":"根石団3部","fullName":"根石消防団 第3部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"小呂町","lat":34.96102,"lng":137.19847},{"id":"dan-18","dan":"三島消防団","name":"三島団1部","fullName":"三島消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"R8.2","addr":"明大寺本町","lat":34.95345,"lng":137.16484},{"id":"dan-19","dan":"三島消防団","name":"三島団2部","fullName":"三島消防団 第2部","type":"軽積載車","year":"R7.11","addr":"菅生町","lat":34.95391,"lng":137.17113},{"id":"dan-20","dan":"三島消防団","name":"三島団3部","fullName":"三島消防団 第3部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"明大寺町","lat":34.94699,"lng":137.16953},{"id":"dan-21","dan":"三島消防団","name":"三島団4部","fullName":"三島消防団 第4部","type":"小型動力ポンプ積載車","year":"R2.12","addr":"大西1丁目","lat":34.94313,"lng":137.18211},{"id":"dan-22","dan":"六名消防団","name":"六名団1部","fullName":"六名消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H19.1","addr":"上六名2丁目","lat":34.94957,"lng":137.15572},{"id":"dan-23","dan":"六名消防団","name":"六名団2部","fullName":"六名消防団 第2部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"六名1丁目","lat":34.94672,"lng":137.15266},{"id":"dan-24","dan":"六名消防団","name":"六名団3部","fullName":"六名消防団 第3部","type":"小型動力ポンプ積載車","year":"H15.10","addr":"明大寺町","lat":34.94699,"lng":137.16653},{"id":"dan-25","dan":"六名消防団","name":"六名団4部","fullName":"六名消防団 第4部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"久後崎町","lat":34.95203,"lng":137.15991},{"id":"dan-26","dan":"羽根消防団","name":"羽根団1部","fullName":"羽根消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H20.1","addr":"柱町","lat":34.92287,"lng":137.16061},{"id":"dan-27","dan":"羽根消防団","name":"羽根団2部","fullName":"羽根消防団 第2部","type":"小型動力ポンプ積載車","year":"R2.12","addr":"戸崎町","lat":34.93418,"lng":137.16473},{"id":"dan-28","dan":"羽根消防団","name":"羽根団3部","fullName":"羽根消防団 第3部","type":"軽積載車","year":"R4.3","addr":"庄司田1丁目","lat":34.92188,"lng":137.16847},{"id":"dan-29","dan":"羽根消防団","name":"羽根団4部","fullName":"羽根消防団 第4部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"羽根町","lat":34.92367,"lng":137.17479},{"id":"dan-30","dan":"岡崎消防団","name":"岡崎団1部","fullName":"岡崎消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H15.10","addr":"柱6丁目","lat":34.92247,"lng":137.15468},{"id":"dan-31","dan":"岡崎消防団","name":"岡崎団2部","fullName":"岡崎消防団 第2部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"羽根西2丁目","lat":34.92792,"lng":137.15491},{"id":"dan-32","dan":"岡崎消防団","name":"岡崎団3部","fullName":"岡崎消防団 第3部","type":"小型動力ポンプ積載車","year":"H23.1","addr":"城南町","lat":34.9353,"lng":137.15326},{"id":"dan-33","dan":"岡崎消防団","name":"岡崎団4部","fullName":"岡崎消防団 第4部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"若松町","lat":34.91477,"lng":137.15973},{"id":"dan-34","dan":"岡崎消防団","name":"岡崎団5部","fullName":"岡崎消防団 第5部","type":"軽積載車","year":"R6.2","addr":"針崎町","lat":34.91707,"lng":137.15179},{"id":"dan-35","dan":"美合消防団","name":"美合団1部","fullName":"美合消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H23.1","addr":"美合町","lat":34.92068,"lng":137.18955},{"id":"dan-36","dan":"美合消防団","name":"美合団2部","fullName":"美合消防団 第2部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"緑丘3丁目","lat":34.91645,"lng":137.18394},{"id":"dan-37","dan":"美合消防団","name":"美合団3部","fullName":"美合消防団 第3部","type":"軽積載車","year":"R7.2","addr":"岡町","lat":34.92639,"lng":137.2083},{"id":"dan-38","dan":"美合消防団","name":"美合団4部","fullName":"美合消防団 第4部","type":"軽積載車","year":"R4.11","addr":"保母町","lat":34.92676,"lng":137.22751},{"id":"dan-39","dan":"男川消防団","name":"男川団1部","fullName":"男川消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H21.1","addr":"大平町","lat":34.94082,"lng":137.19356},{"id":"dan-40","dan":"男川消防団","name":"男川団2部","fullName":"男川消防団 第2部","type":"小型動力ポンプ積載車","year":"H15.10","addr":"洞町","lat":34.94867,"lng":137.1956},{"id":"dan-41","dan":"男川消防団","name":"男川団3部","fullName":"男川消防団 第3部","type":"小型動力ポンプ積載車","year":"H20.10","addr":"丸山町","lat":34.94231,"lng":137.21191},{"id":"dan-42","dan":"男川消防団","name":"男川団4部","fullName":"男川消防団 第4部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"小美町","lat":34.94249,"lng":137.22838},{"id":"dan-43","dan":"福岡消防団","name":"福岡団1部","fullName":"福岡消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H16.11","addr":"福岡町","lat":34.89888,"lng":137.1502},{"id":"dan-44","dan":"福岡消防団","name":"福岡団2部","fullName":"福岡消防団 第2部","type":"小型動力ポンプ積載車","year":"H15.10","addr":"若松東1丁目","lat":34.91565,"lng":137.16746},{"id":"dan-45","dan":"福岡消防団","name":"福岡団3部","fullName":"福岡消防団 第3部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"福岡町","lat":34.89992,"lng":137.14795},{"id":"dan-46","dan":"福岡消防団","name":"福岡団4部","fullName":"福岡消防団 第4部","type":"軽積載車","year":"R6.2","addr":"福岡町","lat":34.89784,"lng":137.14795},{"id":"dan-47","dan":"福岡消防団","name":"福岡団5部","fullName":"福岡消防団 第5部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"上地1丁目","lat":34.90799,"lng":137.16287},{"id":"dan-48","dan":"竜谷消防団","name":"竜谷団1部","fullName":"竜谷消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H16.11","addr":"桑谷町","lat":34.88699,"lng":137.21573},{"id":"dan-49","dan":"竜谷消防団","name":"竜谷団2部","fullName":"竜谷消防団 第2部","type":"小型動力ポンプ積載車","year":"H16.10","addr":"桑谷町","lat":34.88699,"lng":137.21273},{"id":"dan-50","dan":"竜谷消防団","name":"竜谷団3部","fullName":"竜谷消防団 第3部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"竜泉寺町","lat":34.90808,"lng":137.19833},{"id":"dan-51","dan":"藤川消防団","name":"藤川団1部","fullName":"藤川消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H15.10","addr":"藤川町","lat":34.91098,"lng":137.21689},{"id":"dan-52","dan":"藤川消防団","name":"藤川団2部","fullName":"藤川消防団 第2部","type":"軽積載車","year":"R4.3","addr":"蓑川町","lat":34.91987,"lng":137.20371},{"id":"dan-53","dan":"藤川消防団","name":"藤川団3部","fullName":"藤川消防団 第3部","type":"軽積載車","year":"R7.11","addr":"市場町","lat":34.91132,"lng":137.22967},{"id":"dan-54","dan":"山中消防団","name":"山中団1部","fullName":"山中消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H17.10","addr":"山綱町","lat":34.88131,"lng":137.24121},{"id":"dan-55","dan":"山中消防団","name":"山中団2部","fullName":"山中消防団 第2部","type":"軽積載車","year":"R4.3","addr":"羽栗町","lat":34.88711,"lng":137.23009},{"id":"dan-56","dan":"山中消防団","name":"山中団3部","fullName":"山中消防団 第3部","type":"軽積載車","year":"R7.11","addr":"池金町","lat":34.91589,"lng":137.25119},{"id":"dan-57","dan":"本宿消防団","name":"本宿団1部","fullName":"本宿消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H25.12","addr":"本宿町","lat":34.89109,"lng":137.26311},{"id":"dan-58","dan":"本宿消防団","name":"本宿団2部","fullName":"本宿消防団 第2部","type":"軽積載車","year":"R4.3","addr":"上衣文町","lat":34.89393,"lng":137.2748},{"id":"dan-59","dan":"本宿消防団","name":"本宿団3部","fullName":"本宿消防団 第3部","type":"軽積載車","year":"R4.11","addr":"鵜巣町","lat":34.9548,"lng":137.17307},{"id":"dan-60","dan":"河合消防団","name":"河合団1部","fullName":"河合消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"R8.2","addr":"生平町","lat":34.9339,"lng":137.25243},{"id":"dan-61","dan":"河合消防団","name":"河合団2部","fullName":"河合消防団 第2部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"蓬生町","lat":34.94897,"lng":137.27017},{"id":"dan-62","dan":"河合消防団","name":"河合団3部","fullName":"河合消防団 第3部","type":"小型動力ポンプ積載車","year":"H19.9","addr":"須淵町","lat":34.96995,"lng":137.26247},{"id":"dan-63","dan":"河合消防団","name":"河合団4部","fullName":"河合消防団 第4部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"秦梨町","lat":34.94911,"lng":137.24332},{"id":"dan-64","dan":"河合消防団","name":"河合団5部","fullName":"河合消防団 第5部","type":"小型動力ポンプ積載車","year":"H18.1","addr":"才栗町","lat":34.95896,"lng":137.23775},{"id":"dan-65","dan":"常磐消防団","name":"常磐団1部","fullName":"常磐消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H25.12","addr":"滝町","lat":34.99059,"lng":137.20321},{"id":"dan-66","dan":"常磐消防団","name":"常磐団2部","fullName":"常磐消防団 第2部","type":"小型動力ポンプ積載車","year":"H17.3","addr":"滝町","lat":34.99059,"lng":137.20021},{"id":"dan-67","dan":"常磐消防団","name":"常磐団3部","fullName":"常磐消防団 第3部","type":"軽積載車","year":"R4.11","addr":"米河内町","lat":34.99552,"lng":137.22508},{"id":"dan-68","dan":"常磐消防団","name":"常磐団4部","fullName":"常磐消防団 第4部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"安戸町","lat":34.99992,"lng":137.24361},{"id":"dan-69","dan":"常磐消防団","name":"常磐団5部","fullName":"常磐消防団 第5部","type":"小型動力ポンプ積載車","year":"R2.12","addr":"大柳町","lat":35.01709,"lng":137.25348},{"id":"dan-70","dan":"常磐消防団","name":"常磐団6部","fullName":"常磐消防団 第6部","type":"小型動力ポンプ積載車","year":"H17.10","addr":"大井野町","lat":34.98289,"lng":137.23276},{"id":"dan-71","dan":"常磐消防団","name":"常磐団7部","fullName":"常磐消防団 第7部","type":"小型動力ポンプ積載車","year":"H20.10","addr":"田口町","lat":34.97147,"lng":137.22392},{"id":"dan-72","dan":"岩津消防団","name":"岩津団1部","fullName":"岩津消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H24.3","addr":"鴨田町","lat":34.98172,"lng":137.16595},{"id":"dan-73","dan":"岩津消防団","name":"岩津団2部","fullName":"岩津消防団 第2部","type":"小型動力ポンプ付積載車(B-2級)","year":"H18.2","addr":"奥殿町","lat":35.02428,"lng":137.21271},{"id":"dan-74","dan":"岩津消防団","name":"岩津団3部","fullName":"岩津消防団 第3部","type":"軽積載車","year":"R4.3","addr":"大門2丁目","lat":34.98569,"lng":137.14748},{"id":"dan-75","dan":"岩津消防団","name":"岩津団4部","fullName":"岩津消防団 第4部","type":"小型動力ポンプ積載車","year":"R2.12","addr":"百々町","lat":34.9872,"lng":137.1738},{"id":"dan-76","dan":"岩津消防団","name":"岩津団5部","fullName":"岩津消防団 第5部","type":"小型動力ポンプ付積載車(B-2級)","year":"R6.6","addr":"岩津町","lat":35.00683,"lng":137.17284},{"id":"dan-77","dan":"岩津消防団","name":"岩津団6部","fullName":"岩津消防団 第6部","type":"軽積載車","year":"R4.11","addr":"宮石町","lat":35.03401,"lng":137.21654},{"id":"dan-78","dan":"岩津消防団","name":"岩津団7部","fullName":"岩津消防団 第7部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"真福寺町","lat":35.00544,"lng":137.18774},{"id":"dan-79","dan":"岩津消防団","name":"岩津団8部","fullName":"岩津消防団 第8部","type":"軽積載車","year":"R7.11","addr":"恵田町","lat":35.01207,"lng":137.20085},{"id":"dan-80","dan":"岩津消防団","name":"岩津団9部","fullName":"岩津消防団 第9部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"駒立町","lat":35.01079,"lng":137.22809},{"id":"dan-81","dan":"岩津消防団","name":"岩津団10部","fullName":"岩津消防団 第10部","type":"軽積載車","year":"R4.11","addr":"仁木町","lat":35.01586,"lng":137.16751},{"id":"dan-82","dan":"岩津消防団","name":"岩津団11部","fullName":"岩津消防団 第11部","type":"小型動力ポンプ付積載車(B-2級)","year":"H16.11","addr":"細川町","lat":35.02565,"lng":137.17105},{"id":"dan-83","dan":"岩津消防団","name":"岩津団12部","fullName":"岩津消防団 第12部","type":"小型動力ポンプ積載車","year":"R2.12","addr":"日影町","lat":35.03015,"lng":137.23608},{"id":"dan-84","dan":"岩津消防団","name":"岩津団13部","fullName":"岩津消防団 第13部","type":"小型動力ポンプ積載車","year":"H15.12","addr":"桑原町","lat":35.02941,"lng":137.18849},{"id":"dan-85","dan":"矢作消防団","name":"矢作団1部","fullName":"矢作消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H16.11","addr":"矢作町","lat":34.96087,"lng":137.14255},{"id":"dan-86","dan":"矢作消防団","name":"矢作団2部","fullName":"矢作消防団 第2部","type":"小型動力ポンプ付積載車(B-2級)","year":"R5.2","addr":"宇頭町","lat":34.97161,"lng":137.11847},{"id":"dan-87","dan":"矢作消防団","name":"矢作団3部","fullName":"矢作消防団 第3部","type":"小型動力ポンプ付積載車(B-2級)","year":"H19.1","addr":"大和町","lat":34.94928,"lng":137.12599},{"id":"dan-88","dan":"矢作消防団","name":"矢作団4部","fullName":"矢作消防団 第4部","type":"小型動力ポンプ付積載車(B-2級)","year":"H24.12","addr":"北野町","lat":34.99097,"lng":137.14049},{"id":"dan-89","dan":"矢作消防団","name":"矢作団5部","fullName":"矢作消防団 第5部","type":"小型動力ポンプ付積載車(B-2級)","year":"H22.2","addr":"橋目町","lat":34.98502,"lng":137.13408},{"id":"dan-90","dan":"六ツ美消防団","name":"六ツ美団1部","fullName":"六ツ美消防団 第1部","type":"小型動力ポンプ付積載車(B-2級)","year":"H27.2","addr":"井内町","lat":34.92047,"lng":137.14574},{"id":"dan-91","dan":"六ツ美消防団","name":"六ツ美団2部","fullName":"六ツ美消防団 第2部","type":"小型動力ポンプ付積載車(B-2級)","year":"H16.11","addr":"下青野町","lat":34.90971,"lng":137.12483},{"id":"dan-92","dan":"六ツ美消防団","name":"六ツ美団3部","fullName":"六ツ美消防団 第3部","type":"小型動力ポンプ付積載車(B-2級)","year":"H17.10","addr":"中島町","lat":34.88247,"lng":137.11244},{"id":"dan-93","dan":"六ツ美消防団","name":"六ツ美団4部","fullName":"六ツ美消防団 第4部","type":"小型動力ポンプ付積載車(B-2級)","year":"H19.1","addr":"赤渋町","lat":34.93098,"lng":137.13786},{"id":"dan-94","dan":"額田消防団","name":"額田団1部(1)","fullName":"額田消防団 第1部(1)","type":"小型動力ポンプ付積載車(B-2級)","year":"R5.2","addr":"樫山町","lat":34.92284,"lng":137.28534},{"id":"dan-95","dan":"額田消防団","name":"額田団1部(2)","fullName":"額田消防団 第1部(2)","type":"小型動力ポンプ積載車","year":"H17.11","addr":"樫山町","lat":34.92284,"lng":137.28234},{"id":"dan-96","dan":"額田消防団","name":"額田団2部","fullName":"額田消防団 第2部","type":"小型動力ポンプ積載車","year":"R2.1","addr":"牧平町","lat":34.90935,"lng":137.28439},{"id":"dan-97","dan":"額田消防団","name":"額田団3部","fullName":"額田消防団 第3部","type":"軽積載車","year":"R4.3","addr":"滝尻町","lat":34.9194,"lng":137.33449},{"id":"dan-98","dan":"額田消防団","name":"額田団4部","fullName":"額田消防団 第4部","type":"軽積載車","year":"R7.2","addr":"夏山町柿平","lat":34.94814,"lng":137.31924},{"id":"dan-99","dan":"額田消防団","name":"額田団5部","fullName":"額田消防団 第5部","type":"軽積載車","year":"R7.11","addr":"大代町","lat":34.90203,"lng":137.36296},{"id":"dan-100","dan":"額田消防団","name":"額田団6部","fullName":"額田消防団 第6部","type":"小型動力ポンプ積載車","year":"H26.2","addr":"明見町","lat":34.93857,"lng":137.34392},{"id":"dan-101","dan":"額田消防団","name":"額田団7部(1)","fullName":"額田消防団 第7部(1)","type":"小型動力ポンプ積載車","year":"H16.12","addr":"石原町","lat":34.93642,"lng":137.39237},{"id":"dan-102","dan":"額田消防団","name":"額田団7部(2)","fullName":"額田消防団 第7部(2)","type":"軽積載車","year":"R6.2","addr":"千万町町","lat":34.9757,"lng":137.38382},{"id":"dan-103","dan":"額田消防団","name":"額田団8部(1)","fullName":"額田消防団 第8部(1)","type":"小型動力ポンプ積載車","year":"H17.11","addr":"中伊町","lat":34.99526,"lng":137.28217},{"id":"dan-104","dan":"額田消防団","name":"額田団8部(2)","fullName":"額田消防団 第8部(2)","type":"軽積載車","year":"H22.12","addr":"中伊西町","lat":34.99071,"lng":137.27016},{"id":"dan-105","dan":"額田消防団","name":"額田団8部(3)","fullName":"額田消防団 第8部(3)","type":"小型動力ポンプ積載車","year":"H15.1","addr":"外山町","lat":35.01525,"lng":137.28694},{"id":"dan-106","dan":"額田消防団","name":"額田団9部","fullName":"額田消防団 第9部","type":"小型動力ポンプ積載車","year":"R6.8","addr":"桜形町","lat":34.98403,"lng":137.3123},{"id":"dan-107","dan":"額田消防団","name":"額田団10部","fullName":"額田消防団 第10部","type":"小型動力ポンプ積載車","year":"H16.12","addr":"鍛埜町","lat":34.98668,"lng":137.28989},{"id":"dan-108","dan":"額田消防団","name":"額田団11部(1)","fullName":"額田消防団 第11部(1)","type":"軽積載車","year":"H20.1","addr":"切山町","lat":34.99791,"lng":137.36253},{"id":"dan-109","dan":"額田消防団","name":"額田団11部(2)","fullName":"額田消防団 第11部(2)","type":"軽積載車","year":"R7.2","addr":"毛呂町","lat":34.99387,"lng":137.3446},{"id":"dan-110","dan":"額田消防団","name":"額田団12部","fullName":"額田消防団 第12部","type":"軽積載車","year":"R7.2","addr":"南大須町","lat":34.96826,"lng":137.30853},{"id":"dan-111","dan":"額田消防団","name":"額田団13部","fullName":"額田消防団 第13部","type":"消防ポンプ自動車(A-2級)","year":"H16.3","addr":"保久町","lat":35.00642,"lng":137.29724}];
@@ -1962,6 +2030,7 @@
         nukataFill: true,
         cityBorder: true,
         stations: true,
+        ics: true,
         trails: true
       }
     };
@@ -2313,6 +2382,7 @@
 
     // Feature Groups
     const stationLayerGroup = L.layerGroup().addTo(map);
+    const icLayerGroup = L.layerGroup().addTo(map);
     const trailLayerGroup = L.layerGroup().addTo(map);
     const circleLayerGroup = L.layerGroup().addTo(map);
     const vehicleLayerGroup = L.layerGroup().addTo(map);
@@ -2333,6 +2403,21 @@
       });
       m.bindTooltip(`${st.name}<br>${st.address}（${st.area}）`, { direction: 'top', offset: [0, -12] });
       m.addTo(stationLayerGroup);
+    });
+
+    // Draw Expressway IC Landmarks (岡崎北スマートIC & 岡崎IC)
+    HIGHWAY_ICS.forEach(ic => {
+      const m = L.marker([ic.lat, ic.lng], {
+        pane: 'stationPane',
+        icon: L.divIcon({
+          className: 'vehicle-marker-host',
+          html: `<div class="ic-pin">IC ${escapeHtml(ic.name)}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        })
+      });
+      m.bindTooltip(`<strong>${escapeHtml(ic.name)}</strong><br>${escapeHtml(ic.note)}`, { direction: 'top', offset: [0, -14] });
+      m.addTo(icLayerGroup);
     });
 
     // Vehicle Marker Storage
@@ -3335,6 +3420,11 @@
       if (e.target.checked) stationLayerGroup.addTo(map);
       else map.removeLayer(stationLayerGroup);
     });
+    document.getElementById('chk-layer-ics').addEventListener('change', (e) => {
+      state.layers.ics = e.target.checked;
+      if (e.target.checked) icLayerGroup.addTo(map);
+      else map.removeLayer(icLayerGroup);
+    });
     document.getElementById('chk-layer-trails').addEventListener('change', (e) => {
       state.layers.trails = e.target.checked;
       renderCirclesAndTrails();
@@ -3363,6 +3453,89 @@
     });
     document.getElementById('view-nukata-btn').addEventListener('click', () => {
       map.fitBounds(nukataFillLayer.getBounds(), { padding: [24, 24] });
+    });
+
+    // R9 3-Station Rotation Proposal Presets
+    const TANKER_IDS = ['nk-tank', 'hg-tank', 'ns-tank', 'nkt-tank'];
+    const LADDER_IDS = ['nk-ladder', 'kt-high', 'hg-ladder', 'mn-ladder', 'ns-ladder'];
+
+    function setRotationPositions(applyProposal) {
+      const moves = {
+        'ns-tank': STATION_MAP['naka-kita'],   // 西水槽車(7t) → 北分署
+        'kt-high': STATION_MAP['naka-hq'],     // 北高所活動車 → 中本署(特火係)
+        'nk-tank': STATION_MAP['nishi-hq']     // 中水槽車(10t) → 西本署
+      };
+      for (const [vid, targetSt] of Object.entries(moves)) {
+        const v = state.vehicles.find(x => x.id === vid);
+        if (!v) continue;
+        if (applyProposal && targetSt) {
+          v.lat = +(targetSt.lat + 0.0012).toFixed(6);
+          v.lng = +(targetSt.lng + 0.0015).toFixed(6);
+          v.moved = true;
+        } else {
+          v.lat = v.homeLat;
+          v.lng = v.homeLng;
+          v.moved = false;
+        }
+      }
+      const badge = document.getElementById('preset-status-badge');
+      if (badge) {
+        badge.textContent = applyProposal ? '提案案適用中' : '現状';
+        badge.style.background = applyProposal ? '#dc2626' : '#d97706';
+      }
+    }
+
+    function applyComparisonPreset(mode) {
+      const isProposal = mode.endsWith('-prop');
+      setRotationPositions(isProposal);
+
+      const isTank = mode.startsWith('tank');
+      const targetIds = isTank ? TANKER_IDS : LADDER_IDS;
+
+      Object.keys(CATEGORIES).forEach(k => { state.categoryFilter[k] = false; });
+      state.vehicles.forEach(v => {
+        const hit = targetIds.includes(v.id);
+        v.visible = hit;
+        v.showCircle = hit;
+      });
+      setCompareColorMode(true);
+      syncVehicleMarkers();
+      renderCategoryChips();
+      renderStationAccordion();
+      updateInspector();
+      if (state.selectedDisasterId) renderDisasterAnalysis();
+
+      if (isTank) {
+        map.setView([34.956, 137.205], 12, { animate: true });
+      } else {
+        map.setView([34.956, 137.168], 12, { animate: true });
+      }
+      const label = isTank
+        ? (isProposal ? '提案案（西7t→北分署・中10t→西本署）で水槽車4台を比較中' : '現状配置で水槽車4台を比較中')
+        : (isProposal ? '提案案（北高所→中本署・特火係）で高所系5台を比較中' : '現状配置で高所系5台を比較中');
+      showToast(label);
+    }
+
+    document.getElementById('btn-preset-tank-cur').addEventListener('click', () => applyComparisonPreset('tank-cur'));
+    document.getElementById('btn-preset-tank-prop').addEventListener('click', () => applyComparisonPreset('tank-prop'));
+    document.getElementById('btn-preset-ladder-cur').addEventListener('click', () => applyComparisonPreset('ladder-cur'));
+    document.getElementById('btn-preset-ladder-prop').addEventListener('click', () => applyComparisonPreset('ladder-prop'));
+
+    document.getElementById('btn-preset-apply-only').addEventListener('click', () => {
+      setRotationPositions(true);
+      syncVehicleMarkers();
+      renderStationAccordion();
+      updateInspector();
+      if (state.selectedDisasterId) renderDisasterAnalysis();
+      showToast('3拠点ローテーション案（西7t→北・北高所→中・中10t→西）を適用しました');
+    });
+
+    document.getElementById('btn-preset-ic-disaster').addEventListener('click', () => {
+      const ic = HIGHWAY_ICS[0];
+      document.getElementById('disaster-type-select').value = '火災';
+      document.getElementById('disaster-name-input').value = '岡崎北スマートIC（東名高速）';
+      addDisasterPoint(ic.lat, ic.lng);
+      map.setView([ic.lat, ic.lng], 13, { animate: true });
     });
 
     // Vehicle Panel Buttons
@@ -3447,6 +3620,11 @@
           v.lng = v.homeLng;
           v.moved = false;
         });
+        const badge = document.getElementById('preset-status-badge');
+        if (badge) {
+          badge.textContent = '現状';
+          badge.style.background = '#d97706';
+        }
         syncVehicleMarkers();
         renderStationAccordion();
         updateInspector();
